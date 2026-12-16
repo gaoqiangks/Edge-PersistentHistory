@@ -1,6 +1,6 @@
 # Persistent History
 
-**Edge 历史归档**是一个 Windows 桌面版 Microsoft Edge 扩展。安装后自动补录当前 Edge 配置中仍可读取的历史，并将新访问保存在本机。可以按标题、网址或域名搜索，在结果中继续筛选，也可以将归档同步到自己选择的 OneDrive 文件夹。
+**Edge 历史归档**适用于 Windows、macOS 和 Linux 上的桌面版 Microsoft Edge。三种系统使用同一份扩展。安装后自动补录当前 Edge 配置中仍可读取的历史，并将新访问保存在本机。可以按标题、网址或域名搜索，在结果中继续筛选。无需登录云盘或选择目录。
 
 **卸载前请先备份。** 浏览器会在移除扩展时删除扩展内的数据库。已写入独立文件夹的副本会保留。详见[隐私政策](https://gaoqiangks.github.io/edge-history-archive/privacy.html)。
 
@@ -9,18 +9,32 @@
 1. 克隆本仓库，或在 GitHub 点击 **Code → Download ZIP** 并解压到固定目录。直接加载源码即可，无需编译。
 2. 在 Edge 地址栏打开 `edge://extensions/`，开启“开发人员模式”，点击“加载解压缩的扩展”。
 3. 选择仓库里的 [`extension`](extension/) 文件夹，确认其中直接包含 `manifest.json`。使用期间请保留这个文件夹。
-4. 点击 Edge 扩展菜单中的“Edge 历史归档”，或将档案盒图标固定到工具栏。在 `edge://extensions/shortcuts` 可设置快捷键。`Ctrl+H` 仍打开 Edge 自带的历史记录。
+4. 点击 Edge 扩展菜单中的“Edge 历史归档”，或将档案盒图标固定到工具栏。在 `edge://extensions/shortcuts` 可设置快捷键。扩展不会接管 [Edge 原生历史快捷键](https://support.microsoft.com/en-us/edge/keyboard-shortcuts-in-microsoft-edge)。Windows 和 Linux 使用 `Ctrl+H`，macOS 使用 `⌘Y`。
 
 如使用自行构建的本地 ZIP，解压后直接选择包含 `manifest.json` 的文件夹。本地加载版与商店版使用不同的扩展 ID，数据库相互独立。切换安装方式前先备份，建议每个 Edge 配置只启用一份。
 
 首次补录需要时间，可以在“归档设置”查看进度，或点击“检查补录”。离线时也能归档和搜索。扩展不修改 Edge 原有历史，不写入收藏夹，不在 InPrivate 中运行。打开某个搜索结果时，Edge 会按正常浏览规则记录该访问。
+
+## 文件夹副本和跨设备同步
+
+**扩展负责读写归档并合并去重，同步工具负责跨设备传输文件。** 扩展不登录 OneDrive，也不调用云盘接口。
+
+| 选择 | 记录保存位置 | 换机后如何使用 |
+| --- | --- | --- |
+| 不选择文件夹 | 当前 Edge 配置内的扩展数据库 | 换机前先连接文件夹并完成备份 |
+| 普通本地文件夹 | 本机数据库和所选目录 | 手动复制整个归档目录，在新电脑授权该目录 |
+| 双向同步的文件夹 | 本机数据库和各设备的同步目录 | 在每台电脑安装扩展，分别选择并授权同一份同步目录的本地副本 |
+
+Windows 和 macOS 可以选择 OneDrive 同步的文件夹。微软的 [OneDrive 系统要求](https://support.microsoft.com/en-us/onedrive/onedrive-system-requirements) 未列出 Linux 桌面客户端。Linux 上可以直接使用本地文件夹，或选择已有同步工具管理的目录。
+
+跨设备时，各台电脑的本地路径可以不同。请确认归档文件已下载到本机并可读写。等同步工具传完文件，再在另一台电脑点击“立即合并”即可检查新记录。扩展也会在启动时和运行期间定期合并。主题、搜索设置和文件夹权限由各设备单独保存。
 
 ## 数据保存与迁移
 
 1. **本机归档**将每次访问保存在当前配置的扩展专用 IndexedDB 中，包括访问时间、完整网址、标题、设备和访问来源等。按完整网址和毫秒时间去重。同一网址在不同时刻的访问分别保留。扩展不设自动过期时间，可用容量受本机磁盘空间限制。
 2. 如需**保存文件夹副本**，在首次打开的页面点击“连接 OneDrive 或本机文件夹”，或进入“归档设置”→“文件夹副本（可选）”→“选择文件夹”。选定专用目录并授予读写权限。例如在本机 OneDrive 同步目录下创建或选择 `OneDrive\应用\Edge历史记录`。可直接使用普通文件夹。取消选择后本机归档照常运行。
 3. **从 1.2 迁移**时，先保留旧版文件，再选择原来存放 JSONL 归档的根目录。无需选择具体的设备、月份或 SQLite 索引文件。1.3.0 需要重新授权原目录。请在合并后检查较早的记录。
-4. **首次连接**时，扩展会将已有归档中缺少的记录从本机库写入新文件，也会将目录中本机尚未收录的记录导入本机库。可使用“立即合并”手动复查。多台设备可分别选择同一个同步目录，并在“本机设备名称”中区分来源。OneDrive 客户端负责云端同步，换机前请确认同步完成。更换文件夹会将当前本机库中的全部记录合并到新目录，包括此前从其他目录导入的记录。
+4. **首次连接**时，扩展会将已有归档中缺少的记录从本机库写入新文件，也会将目录中本机尚未收录的记录导入本机库。可在“本机设备名称”中区分来源。更换文件夹会将当前本机库中的全部记录合并到新目录，包括此前从其他目录导入的记录。
 5. 选择**“断开文件夹”**后，扩展会保留两边已有数据，停止后续文件夹同步。权限失效时本机归档继续工作，点击“重新授权”或重新选择原目录，再点击“立即合并”。合并按新增记录处理，删除个别副本文件后，后续合并可能从本机库重新补齐。
 
 ### 文件格式与备份
@@ -54,13 +68,24 @@
 
 ## 构建与验证
 
-在项目目录中使用 PowerShell。构建使用 Python 3 标准库，单元测试使用 Node.js。以下命令在 Windows、Node.js 24 和桌面版 Edge 上验证过。
+直接使用扩展不需要开发工具。构建需要 Python 3，单元测试使用 Node.js，浏览器测试使用 Playwright 和已安装的桌面版 Edge。可查看[三平台自动测试](https://github.com/gaoqiangks/Edge-PersistentHistory/actions/workflows/desktop.yml)。
+
+在 macOS 或 Linux 的项目目录中运行以下命令。
+
+```sh
+python3 -X utf8 store-tools/build-store.py
+npm ci --no-bin-links --ignore-scripts
+npm test
+npm run test:edge
+```
+
+在 Windows PowerShell 中运行以下命令。
 
 ```powershell
 # 运行单元测试并打包
 .\build.ps1 -Test
 
-# 可选，使用已安装的 Edge 做浏览器联调。需要 npm 和 tar.exe
+# 可选，使用已安装的 Edge 做浏览器联调
 npm ci --no-bin-links --ignore-scripts
 .\build.ps1 -EdgeTest
 ```
@@ -68,4 +93,5 @@ npm ci --no-bin-links --ignore-scripts
 - `-Test` 检查扩展 JavaScript 语法，并运行 `browser-query.test.mjs`、`records.test.mjs`、`folder-sync.test.mjs`，覆盖查询、记录处理和文件夹合并。
 - 构建生成商店提交包 `商店发布/01-扩展包/EdgeHistoryArchive-1.3.0.zip` 和本地试用包 `release/Edge历史归档-1.3.0.zip`。生成 ZIP 不代表已经通过审核。
 - `-EdgeTest` 通过 `store-tools/Test-Store.ps1` 从 ZIP 加载扩展，使用独立的 Edge 测试配置。`browser-store.mjs` 和 `search-ui.mjs` 检查首次安装、采集、持久化及搜索。`edge-folder.mjs --zip` 检查旧记录合并、重启、权限丢失后的补写、备份和断开。`toolbar-theme.mjs` 检查图标跟随主题和手动设置。
-- 文件夹测试使用浏览器沙盒文件系统和模拟的目录选择器。真实的系统授权窗口、OneDrive 客户端上传与多台机器间的云端同步需要另行验证。
+- 浏览器测试默认使用本机稳定版 Edge，并在 `build/` 下创建独立测试配置。可通过 `EDGE_EXECUTABLE` 指定浏览器可执行文件，通过 `EDGE_TEST_WORKDIR` 指定测试工作目录。
+- 文件夹测试先检查浏览器是否提供目录选择接口，再使用浏览器沙盒文件系统和模拟的目录选择器。系统授权窗口和真实跨机传输需要另行验证。
