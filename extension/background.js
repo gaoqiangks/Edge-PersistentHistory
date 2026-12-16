@@ -121,9 +121,9 @@ async function scanStep(s) {
 
 async function folderOptions(s) {
   const handle = await getMeta('directory');
-  if (!handle) throw new Error('请先选择一个用于保存副本的文件夹。');
+  if (!handle) throw new Error('请先选择归档目录。');
   if ((await handle.queryPermission({mode:'readwrite'})) !== 'granted') {
-    throw new DOMException('请在归档设置中重新授权文件夹。', 'NotAllowedError');
+    throw new DOMException('请在归档设置中重新授权访问归档目录。', 'NotAllowedError');
   }
   return {handle, profile:s.profile, deviceName:s.deviceName || '本机'};
 }
@@ -142,8 +142,8 @@ async function syncFiles(s) {
   } catch (error) {
     const denied = ['SecurityError','NotAllowedError'].includes(error.name);
     await update({mirrorAttempt:Date.now(), waiting:denied, syncDue:true, mirrorDue:true,
-      syncFault:denied ? '请重新授权文件夹。本机归档仍在运行。' :
-        '外部副本暂未更新，请检查文件夹是否可用。本机归档不受影响。' + error.message});
+      syncFault:denied ? '请重新授权访问归档目录。本机归档仍在运行。' :
+        '外部副本暂未更新，请检查归档目录是否可用。本机归档不受影响。' + error.message});
     return 500;
   }
 }
@@ -263,10 +263,10 @@ async function command(input) {
   if (input.op === 'bind' || input.op === 'unbind') return exclusive(async () => {
     let handle = null;
     if (input.op === 'bind') {
-      if (!/^[a-f0-9-]{36}$/.test(input.key)) throw new Error('文件夹请求无效。');
+      if (!/^[a-f0-9-]{36}$/.test(input.key)) throw new Error('归档目录请求无效。');
       handle = await getMeta('selection:'+input.key);
       if (handle?.kind !== 'directory' || await handle.queryPermission({mode:'readwrite'}) !== 'granted') {
-        throw new Error('请允许读写所选文件夹。');
+        throw new Error('请允许读写所选归档目录。');
       }
     }
     const previous = await getMeta('directory');
@@ -292,7 +292,7 @@ async function command(input) {
       });
     case 'sync': return exclusive(async()=>{
       const s = await state();
-      if (!s.activeRoot) throw new Error('请先选择文件夹。');
+      if (!s.activeRoot) throw new Error('请先选择归档目录。');
       if (!s.enabled) throw new Error('请先恢复归档。');
       await update({syncDue:true, syncFault:'', mirrorAttempt:0});
       schedule();

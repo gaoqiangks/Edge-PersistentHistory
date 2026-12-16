@@ -60,6 +60,10 @@ try {
   const empty=await ready();
   assert.equal(empty.count,0,'Fresh Edge profile should be empty. Do not use imported history.');
   assert.equal(empty.lastMirror,0);
+  await page.waitForSelector('#introFolder:visible');
+  assert.equal(await page.innerText('#introFolder'),'选择归档目录');
+  assert.doesNotMatch(await page.innerText('#intro'),/OneDrive/i);
+  assert.doesNotMatch(await page.evaluate(()=>chrome.runtime.getManifest().description),/OneDrive/i);
   const permission=await page.evaluate(async ({folder,target})=>{
     const {append}=await import('./archive-db.js');
     const make=n=>({time:1752000000000+n,device:'合成测试',visitId:String(n),url:target+n,
@@ -82,11 +86,17 @@ try {
   const before=await listing();
   assert.equal(before.length,1);
   await page.click('#settings');
+  assert.equal(await page.innerText('#folder'),'选择归档目录');
+  assert.match(await page.innerText('#syncNote'),/同步工具（如 OneDrive）/);
   await page.click('#folder');
   await page.waitForFunction(()=>window.pickerCount===1);
   console.log('Clicked settings and folder picker with the OPFS sandbox handle.');
   const bound=await ready(folder);
   assert.equal(bound.count,3);
+  assert.equal(await page.innerText('#folder'),'更换归档目录');
+  assert.equal(await page.innerText('#disconnect'),'断开连接');
+  assert.doesNotMatch(await page.innerText('#syncNote'),/OneDrive/i);
+  console.log('PASS archive directory actions and connected status do not assume a sync provider.');
   assert.ok(bound.lastMirror>0);
   const after=await listing();
   assert.equal(after.length,2);

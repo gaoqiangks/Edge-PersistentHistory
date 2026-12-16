@@ -91,7 +91,7 @@
         <div class="notice" id="setupWarning" role="alert" hidden></div>
         <div id="folderHelp" class="path">
           <svg class="icon"><use href="#i-folder"/></svg>
-          <p>可选空文件夹或已有的历史归档目录。扩展会合并已有归档和当前可读取的 Edge 历史，并按访问记录去重。如需云端同步，请自行设置该目录的同步。</p>
+          <p>可选择空目录或已有的归档目录。扩展会自动合并已有记录并去重。跨设备传输文件需要同步工具。</p>
         </div>
         <div class="privacy"><svg class="icon"><use href="#i-shield"/></svg>
           <p>访问时间、标题和完整网址（含查询参数）以明文保存在本机。请使用仅自己可访问的专用目录。扩展只读 Edge 历史，不修改收藏夹。</p>
@@ -186,7 +186,7 @@
           <div>
             <p><strong>已开启本机自动归档。</strong>访问时间、标题和完整网址以明文保存在此扩展中。卸载扩展或删除浏览器配置会丢失本机归档。<span id="syncIntro"></span></p>
             <div class="intro-actions">
-              <button id="introFolder" class="text-action">连接 OneDrive 或本机文件夹</button>
+              <button id="introFolder" class="text-action">选择归档目录</button>
               <button id="introPreferences" class="text-action" aria-haspopup="dialog">归档设置</button>
               <button id="introPause" class="text-action">暂停归档</button>
             </div>
@@ -307,13 +307,13 @@
           </div>
           <p class="hint">选择颜色后立即生效并自动保存。</p>
         </section>
-        <div class="line"><h3>文件夹副本（可选）</h3><button class="text-action" type="button" id="folder">选择文件夹</button></div>
+        <div class="line"><h3>归档目录（可选）</h3><button class="text-action" type="button" id="folder">选择归档目录</button></div>
         <p id="root" class="code"></p>
         <p class="hint" id="syncNote"></p>
         <div class="intro-actions" id="folderActions" hidden>
           <button id="allowFolder" type="button" class="text-action" hidden>重新授权</button>
           <button id="syncFolder" type="button" class="text-action">立即合并</button>
-          <button id="disconnect" type="button" class="text-action">断开文件夹</button>
+          <button id="disconnect" type="button" class="text-action">断开连接</button>
         </div>
         <label for="deviceName">本机设备名称</label>
         <input type="text" id="deviceName" maxlength="48" autocomplete="off">
@@ -326,10 +326,10 @@
           <option value="7">每 7 天</option>
           <option value="30">每 30 天</option>
         </select>
-        <p class="hint">连接文件夹后可在其 backups 子目录保留完整快照。断开连接不会删除已写入的文件。卸载扩展前请先确认副本完整。</p>
+        <p class="hint">选择归档目录后，可在其 backups 子目录中保存完整快照。断开连接不会删除已写入的文件。卸载扩展前请先确认副本完整。</p>
         <p id="backupPath" class="code" hidden></p>
         <div class="line"><h3>设置快捷键</h3><button class="text-action" type="button" id="shortcuts">复制地址</button></div>
-        <p class="hint">在 Edge 地址栏打开 <span class="code">edge://extensions/shortcuts</span>，为扩展指定快捷键。Ctrl+H 仍打开 Edge 原生历史。</p>
+        <p class="hint">在 Edge 地址栏打开 <span class="code">edge://extensions/shortcuts</span>，为扩展指定快捷键。扩展不会更改 Edge 自带的历史记录快捷键。</p>
       </div>
       <footer><button type="button" class="secondary" data-close>关闭</button><button class="primary" id="save" type="submit">保存设置</button></footer>
     </form>

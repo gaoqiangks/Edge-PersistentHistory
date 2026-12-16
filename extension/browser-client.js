@@ -45,15 +45,15 @@ export async function selectDirectory(reconnect = false) {
   try {
     if (reconnect) {
       handle = await getMeta('directory');
-      if (!handle) throw new Error('请重新选择文件夹。');
+      if (!handle) throw new Error('请重新选择归档目录。');
       if (await handle.requestPermission({mode}) !== 'granted') return false;
     } else {
-      if (!window.showDirectoryPicker) throw new Error('此浏览器暂不支持选择文件夹。可以继续使用本机归档。');
+      if (!window.showDirectoryPicker) throw new Error('此浏览器暂不支持选择归档目录。可以继续使用本机归档。');
       handle = await window.showDirectoryPicker({id:'edge-history-archive',mode});
     }
   } catch (e) {
     if (e.name === 'AbortError') return false;
-    if (e.name === 'NotAllowedError') throw new Error('未获得文件夹读写权限，本机归档不受影响。');
+    if (e.name === 'NotAllowedError') throw new Error('未获得归档目录的读写权限，本机归档不受影响。');
     throw e;
   }
   // Extension runtime messages use JSON. Transfer a directory handle via IDB.
@@ -61,7 +61,7 @@ export async function selectDirectory(reconnect = false) {
   await setMeta('selection:'+key,handle);
   try {
     const result = await chrome.runtime.sendMessage({op:'bind',key});
-    if (!result?.ok) throw new Error(result?.error || '未能连接文件夹。');
+    if (!result?.ok) throw new Error(result?.error || '未能连接归档目录。');
     return true;
   } finally {
     await setMeta('selection:'+key,null);

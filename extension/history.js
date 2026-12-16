@@ -116,16 +116,16 @@ function paintStatus(s) {
   $('root').textContent = s.root ? '已连接 · ' + s.root : '仅保存在此浏览器配置中';
   $('intro').hidden = introClosed || !s.enabled;
   $('introFolder').hidden = !!s.root;
-  $('syncIntro').textContent = s.root ? '已连接文件夹“' + s.root + '”。' :
-    '可选 OneDrive 或其他专用文件夹，合并旧记录并自动保存副本。';
-  $('folder').textContent = s.root ? '更换文件夹' : '选择文件夹';
+  $('syncIntro').textContent = s.root ? '已连接归档目录“' + s.root + '”。' :
+    '可选择归档目录保存副本，已有记录会自动合并去重。';
+  $('folder').textContent = s.root ? '更换归档目录' : '选择归档目录';
   $('folderActions').hidden = !s.root;
   $('allowFolder').hidden = !s.waiting;
   $('syncFolder').disabled = !s.enabled || s.mirroring;
   $('syncNote').textContent = s.root ? s.syncFault || (!s.enabled ? '已暂停自动更新。' :
-    s.mirroring ? '正在合并并写入文件夹…' :
-    (s.lastMirror ? '最近合并完成于 ' + timestamp(s.lastMirror) + '。' : '') + '云端同步状态请在 OneDrive 中确认。') :
-    '选择专用文件夹后，将合并已有归档并自动写入全部记录。使用 OneDrive 时请选择“应用／Edge历史记录”。同步目录可能将明文记录上传到云端。';
+    s.mirroring ? '正在合并记录并写入归档目录…' :
+    (s.lastMirror ? '最近合并完成于 ' + timestamp(s.lastMirror) + '。' : '') + '跨设备使用时，请在同步工具中查看传输进度。') :
+    '请选择仅自己可访问的专用目录。扩展会写入全部记录，并与已有归档合并去重。跨设备使用时，可选择由同步工具（如 OneDrive）管理的目录。明文记录可能会上传到云端。';
   $('prefsState').textContent = stateTitle(s);
   $('prefsStats').textContent = (s.connected ? '本机索引 ' + countText(s.count) + '，' : '') + '待写入 ' + countText(s.pending);
   $('prefsLast').textContent = '最近写入　' + (s.connected ? timestamp(s.lastWrite) : '未知');
@@ -218,7 +218,7 @@ async function connectFolder(reconnect) {
   if (!await (await localClient).selectDirectory(reconnect)) return;
   await refresh(true);
   $('backupDays').value = String(status.backupDays || 0);
-  notify(status.enabled ? '已连接文件夹，将自动合并已有归档。' : '已连接文件夹，恢复归档后开始合并。');
+  notify(status.enabled ? '已连接归档目录，将自动合并已有归档。' : '已连接归档目录，恢复归档后开始合并。');
 }
 for (const button of [$('folder'), $('introFolder'), $('allowFolder')]) {
   button.onclick = () => act(button, () => connectFolder(button.id === 'allowFolder'));
@@ -228,7 +228,7 @@ $('disconnect').onclick = () => act($('disconnect'), async () => {
   await refresh();
   $('backupDays').value = '0';
   $('backupPath').hidden = true;
-  notify('已停止写入文件夹。原文件和浏览器内的归档都已保留。');
+  notify('已断开归档目录。原文件和浏览器内的归档都已保留。');
 });
 $('syncFolder').onclick = () => act($('syncFolder'), async () => {
   await send('sync');

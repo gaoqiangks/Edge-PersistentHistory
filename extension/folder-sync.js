@@ -235,7 +235,7 @@ async function synchronize({handle,profile,deviceName,full=false,backup=false}) 
     try {
       await inspect(handle,state,result,deadline);
     } catch (error) {
-      // An interrupted OneDrive rename must not strand a stale traversal path.
+      // An interrupted directory rename must not strand a stale traversal path.
       state.dirty=true;
       await setMeta(META,state);
       throw error;
