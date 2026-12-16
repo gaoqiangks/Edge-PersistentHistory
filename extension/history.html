@@ -1,0 +1,348 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta http-equiv="x-dns-prefetch-control" content="off">
+  <title>历史归档</title>
+  <link rel="icon" href="icons/toolbar/black-32.png">
+  <link rel="stylesheet" href="history.css">
+  <link rel="stylesheet" href="appearance.css">
+  <script type="module" src="appearance.js"></script>
+  <script src="history.js" defer></script>
+</head>
+<body>
+  <svg width="0" height="0" class="symbols" aria-hidden="true" xmlns="http://www.w3.org/2000/svg">
+    <defs>
+      <symbol id="i-history" viewBox="0 0 24 24"><path d="M3 4v5h5M3.5 9a9 9 0 1 1 .5 7M12 7.5V12l3.2 2.2"/></symbol>
+      <symbol id="i-check" viewBox="0 0 24 24"><path d="m5 12 4.5 4.5L19 7"/></symbol>
+      <symbol id="i-search" viewBox="0 0 24 24"><circle cx="10.5" cy="10.5" r="7"/><path d="m16 16 5 5"/></symbol>
+      <symbol id="i-refresh" viewBox="0 0 24 24"><path d="M20.5 3.5v6h-6m-11 11v-6h6M3.6 10a8.6 8.6 0 0 1 16.7-1M3.7 15a8.6 8.6 0 0 0 16.7-1"/></symbol>
+      <symbol id="i-folder" viewBox="0 0 24 24"><path d="M21.5 9V8a2 2 0 0 0-2-2h-8L9.8 4.3a1.2 1.2 0 0 0-.9-.4H4a2 2 0 0 0-2 2v12.2a2 2 0 0 0 2 2h14.5a2 2 0 0 0 2-1.6l1.5-7.4H6l-2 8"/></symbol>
+      <symbol id="i-device" viewBox="0 0 24 24"><rect x="2" y="3.5" width="20" height="13.5" rx="2"/><path d="M12 17v4m-4 0h8"/></symbol>
+      <symbol id="i-shield" viewBox="0 0 24 24"><path d="M12 2 3.5 5v5c0 6 4.2 10 8.5 12 4.3-2 8.5-6 8.5-12V5zM8.5 12l2.4 2.5 4.6-5"/></symbol>
+      <symbol id="i-calendar" viewBox="0 0 24 24"><rect x="3" y="4.5" width="18" height="16.5" rx="2"/><path d="M3 9.5h18M7 2.5v4M17 2.5v4M7 13.5h2m3 0h1m3 0h1M7 17h1m3 0h2"/></symbol>
+      <symbol id="i-day" viewBox="0 0 24 24"><rect x="3" y="4.5" width="18" height="16.5" rx="2"/><path d="M3 9.5h18M7 2.5v4M17 2.5v4"/><circle cx="12" cy="15" r="1.5" fill="currentColor"/></symbol>
+      <symbol id="i-yesterday" viewBox="0 0 24 24"><path d="M19.5 20v-4.5a7 7 0 0 0-7-7H4m6-6-6 6 6 6"/></symbol>
+      <symbol id="i-week" viewBox="0 0 24 24"><rect x="3" y="4.5" width="18" height="16.5" rx="2"/><path d="M3 9.5h18M7 2.5v4M17 2.5v4M7 14h10"/></symbol>
+      <symbol id="i-range" viewBox="0 0 24 24"><path d="M7 3v4m10-4v4M3 10h18m-10 11H5a2 2 0 0 1-2-2V7a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2v4"/><circle cx="17.5" cy="17.5" r="4.5"/><path d="M17.5 15v2.5l1.5 1"/></symbol>
+      <symbol id="i-settings" viewBox="0 0 24 24"><path d="m10 2-.5 2.3-2.7 1.5-2.2-.6-2 3.6 1.8 1.7v3l-1.8 1.7 2 3.6 2.2-.6 2.7 1.5.5 2.3h4l.5-2.3 2.7-1.5 2.2.6 2-3.6-1.8-1.7v-3l1.8-1.7-2-3.6-2.2.6-2.7-1.5L14 2Z"/><circle cx="12" cy="12" r="3.5"/></symbol>
+      <symbol id="i-export" viewBox="0 0 24 24"><path d="M12 3v12m-5-5 5 5 5-5M3.5 15v4a2 2 0 0 0 2 2h13a2 2 0 0 0 2-2v-4"/></symbol>
+      <symbol id="i-close" viewBox="0 0 24 24"><path d="m6 6 12 12M18 6 6 18"/></symbol>
+      <symbol id="i-right" viewBox="0 0 24 24"><path d="m9 6 6 6-6 6"/></symbol>
+      <symbol id="i-next" viewBox="0 0 24 24"><path d="M3 12h18m-7-7 7 7-7 7"/></symbol>
+      <symbol id="i-down" viewBox="0 0 24 24"><path d="m6 9 6 6 6-6"/></symbol>
+      <symbol id="i-more" viewBox="0 0 24 24"><path d="M5 12h.2m6.8 0h.2m6.8 0h.2" stroke-width="3.5"/></symbol>
+      <symbol id="i-menu" viewBox="0 0 24 24"><path d="M3 6h18M3 12h18M3 18h18"/></symbol>
+      <symbol id="i-link" viewBox="0 0 24 24"><path d="m8 12 6-6a4.2 4.2 0 0 1 6 6l-3 3m-1-3-6 6a4.2 4.2 0 0 1-6-6l3-3"/></symbol>
+      <symbol id="i-open" viewBox="0 0 24 24"><path d="M11 4H5a2 2 0 0 0-2 2v13a2 2 0 0 0 2 2h13a2 2 0 0 0 2-2v-6M13 3h8v8m0-8L10 14"/></symbol>
+      <symbol id="i-globe" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9.5"/><ellipse cx="12" cy="12" rx="4.2" ry="9.5"/><path d="M3 12h18"/></symbol>
+      <symbol id="i-chart" viewBox="0 0 24 24"><path d="M3 20.5h18M5.5 16.5V12M12 16.5V4m6.5 12.5V8" stroke-width="2"/></symbol>
+      <symbol id="i-copy" viewBox="0 0 24 24"><rect x="8" y="8" width="13" height="13" rx="2"/><path d="M15 5a2 2 0 0 0-2-2H5a2 2 0 0 0-2 2v8a2 2 0 0 0 2 2"/></symbol>
+      <symbol id="i-pause" viewBox="0 0 24 24"><path d="M8 5v14m8-14v14" stroke-width="3"/></symbol>
+      <symbol id="i-play" viewBox="0 0 24 24"><path d="m7 4 13 8-13 8z"/></symbol>
+      <symbol id="i-alert" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9.5"/><path d="M12 7v6m0 3.5v.2"/></symbol>
+      <symbol id="i-refine" viewBox="0 0 24 24"><path d="M3 4h18l-7 8v6l-4 2v-8z"/></symbol>
+    </defs>
+  </svg>
+  <div id="boot" class="center-screen" role="status"><span class="spinner"></span>正在读取本机归档…</div>
+  <section id="setup" class="center-screen" hidden aria-labelledby="introTitle">
+    <div class="welcome">
+      <div class="cover">
+        <div class="brand"><img src="icons/icon128.png" width="34" height="34" alt="">历史归档</div>
+        <svg class="art" aria-hidden="true" viewBox="0 0 360 290" fill="none" xmlns="http://www.w3.org/2000/svg">
+          <defs>
+            <linearGradient id="folderFill" x1="0" x2="1" y1="0" y2="1"><stop stop-color="#38b1a4"/><stop offset="1" stop-color="#00675f"/></linearGradient>
+            <linearGradient id="screen" x1="0" x2=".5" y1="0" y2="1"><stop stop-color="white"/><stop offset="1" stop-color="#eefffc"/></linearGradient>
+          </defs>
+          <circle cx="179" cy="145" r="131" stroke="#b3ded8" stroke-dasharray="2 8"/>
+          <circle cx="179" cy="145" r="111" fill="#ccece7"/>
+          <ellipse cx="181" cy="243" rx="115" ry="10" fill="#005048" fill-opacity=".09"/>
+          <path d="M68 119a9 9 0 0 1 9-9h45l19 14h124a10 10 0 0 1 10 10v94a10 10 0 0 1-10 10H87a10 10 0 0 1-10-10z" fill="#045c54"/>
+          <g transform="rotate(-7 164 148)">
+            <rect x="94" y="76" width="166" height="113" rx="9" fill="#70cabe"/>
+            <rect x="94" y="76" width="166" height="113" rx="9" stroke="#309e91"/>
+          </g>
+          <rect x="103" y="55" width="166" height="148" rx="10" fill="url(#screen)" stroke="#78bfb7"/>
+          <path d="M104 79h164" stroke="#b8ddd9"/>
+          <g fill="#78bfb7"><circle cx="118" cy="67" r="3"/><circle cx="129" cy="67" r="3"/><circle cx="140" cy="67" r="3"/></g>
+          <g stroke-linecap="round">
+            <path d="M149 99h77m-77 30h54m-54 30h71" stroke="#65aca5" stroke-width="6"/>
+            <path d="M149 109h48m-48 30h91" stroke="#b7ddd7" stroke-width="4"/>
+          </g>
+          <circle cx="129" cy="104" r="9" fill="#2ea5a2"/><circle cx="129" cy="134" r="9" fill="#efb86b"/>
+          <path d="M78 227l13-68a12 12 0 0 1 12-10h56l12 12h107a10 10 0 0 1 10 12l-12 57a12 12 0 0 1-12 10H88a10 10 0 0 1-10-13z" fill="url(#folderFill)"/>
+          <path d="M150 196h55" stroke="white" stroke-opacity=".7" stroke-width="7" stroke-linecap="round"/>
+          <circle cx="267" cy="201" r="43" fill="#064a50" fill-opacity=".15"/>
+          <circle cx="272" cy="197" r="41" fill="white" stroke="#b0ddd7" stroke-width="1.5"/>
+          <g stroke="#107e77" stroke-width="4" stroke-linejoin="round" stroke-linecap="round">
+            <path d="M246 177v14h14m-14 0a27 27 0 1 1 3 19M272 180v17l11 7"/>
+          </g>
+          <path d="M65 65v16m-8-8h16m223 24v20m-10-10h20M49 181v9m-4-4.5h8" stroke="#46aaa1" stroke-width="3" stroke-linecap="round"/>
+        </svg>
+        <div class="cover-copy">
+          <h2>找回曾经访问过的网页</h2>
+          <p>按标题、网址和日期查找记录。清空 Edge 浏览历史后，你仍能查阅已归档的记录。</p>
+        </div>
+      </div>
+      <div id="setupForm">
+        <h1 id="introTitle"></h1>
+        <p class="hint" id="setupMessage"></p>
+        <div class="notice" id="setupWarning" role="alert" hidden></div>
+        <div id="folderHelp" class="path">
+          <svg class="icon"><use href="#i-folder"/></svg>
+          <p>可选空文件夹或已有的历史归档目录。扩展会合并已有归档和当前可读取的 Edge 历史，并按访问记录去重。如需云端同步，请自行设置该目录的同步。</p>
+        </div>
+        <div class="privacy"><svg class="icon"><use href="#i-shield"/></svg>
+          <p>访问时间、标题和完整网址（含查询参数）以明文保存在本机。请使用仅自己可访问的专用目录。扩展只读 Edge 历史，不修改收藏夹。</p>
+        </div>
+        <button id="chooseFolder" class="primary" hidden><svg class="icon"><use href="#i-folder"/></svg>选择归档目录</button>
+        <button id="retry" class="primary" hidden><svg class="icon"><use href="#i-refresh"/></svg>重新连接</button>
+        <p class="hint" id="chooseLater">也可以先关闭本页，稍后点击扩展图标再选择。</p>
+      </div>
+    </div>
+  </section>
+  <div id="app" hidden>
+    <button id="scrim" aria-label="关闭侧栏" tabindex="-1" hidden></button>
+    <aside id="sidebar" aria-label="归档导航">
+      <div class="brand"><img src="icons/icon128.png" width="32" height="32" alt="">历史归档
+        <button class="square mobile" id="navClose" aria-label="关闭侧栏"><svg class="icon"><use href="#i-close"/></svg></button>
+      </div>
+      <nav id="periods" aria-label="时间范围">
+        <p class="rail-caption">时间范围</p>
+        <button data-period="all" aria-current="true"><svg class="icon"><use href="#i-history"/></svg>全部历史</button>
+        <button data-period="today"><svg class="icon"><use href="#i-day"/></svg>今天</button>
+        <button data-period="yesterday"><svg class="icon"><use href="#i-yesterday"/></svg>昨天</button>
+        <button data-period="week"><svg class="icon"><use href="#i-week"/></svg>最近 7 天</button>
+        <button data-period="month"><svg class="icon"><use href="#i-calendar"/></svg>最近 30 天</button>
+        <button data-period="custom" aria-haspopup="dialog"><svg class="icon"><use href="#i-range"/></svg>自定义日期<svg class="icon trail"><use href="#i-right"/></svg></button>
+      </nav>
+      <div class="rail-device">
+        <label class="rail-caption" for="device">来源设备</label>
+        <div class="select-wrap">
+          <svg class="icon"><use href="#i-device"/></svg>
+          <select id="device"><option value="">全部设备</option></select>
+          <svg class="icon"><use href="#i-down"/></svg>
+        </div>
+        <button id="popular" aria-haspopup="dialog"><svg class="icon"><use href="#i-chart"/></svg>常用网站<svg class="icon trail"><use href="#i-right"/></svg></button>
+      </div>
+      <div class="rail-bottom">
+        <button class="state" id="statusButton" aria-haspopup="dialog">
+          <span><i class="dot" id="stateDot"></i><b id="stateName">本机归档</b></span>
+          <small id="stateInfo"></small>
+          <small id="stateTotal"></small>
+        </button>
+        <button id="settings" aria-haspopup="dialog"><svg class="icon"><use href="#i-settings"/></svg>归档设置</button>
+      </div>
+    </aside>
+    <main id="content">
+      <div class="column">
+        <div class="sticky">
+          <header>
+            <button class="square mobile" id="navOpen" aria-label="打开侧栏" aria-expanded="false" aria-controls="sidebar"><svg class="icon"><use href="#i-menu"/></svg></button>
+            <h1 id="pageTitle">全部历史</h1>
+            <button class="secondary" id="rescan" title="重新检查 Edge 历史和归档文件"><svg class="icon"><use href="#i-refresh"/></svg>检查补录</button>
+            <button class="primary" id="export" title="导出所有符合当前筛选条件的记录"><svg class="icon"><use href="#i-export"/></svg>导出 CSV</button>
+          </header>
+          <div class="search-tools" role="search" aria-label="搜索历史记录">
+            <div class="search-box">
+              <svg class="icon"><use href="#i-search"/></svg>
+              <input type="search" id="search" placeholder="搜索网页标题、网址或域名" aria-label="搜索历史记录" aria-describedby="searchHint" aria-errormessage="searchError" spellcheck="false" autocomplete="off" autocapitalize="off" maxlength="65536">
+              <kbd id="keyHint">/</kbd>
+            </div>
+            <div id="modes" role="group" aria-label="搜索模式">
+              <button data-mode="fuzzy" aria-pressed="true">模糊搜索</button>
+              <button data-mode="exact" aria-pressed="false">精确搜索</button>
+              <button data-mode="regex" aria-pressed="false">正则表达式</button>
+            </div>
+          </div>
+          <div class="search-guide">
+            <p id="searchHint"></p>
+            <button id="searchHelp" class="text-action" aria-haspopup="dialog">搜索语法</button>
+            <button id="refine" class="text-action" disabled><svg class="icon"><use href="#i-refine"/></svg>在结果中搜索</button>
+          </div>
+          <p id="searchError" role="alert" hidden></p>
+          <div id="filters" hidden>
+            <div id="clauses"></div>
+            <button class="chip" id="timeChip" hidden><span></span><svg class="icon"><use href="#i-close"/></svg></button>
+            <button class="chip" id="deviceChip" hidden><span></span><svg class="icon"><use href="#i-close"/></svg></button>
+            <button class="chip" id="siteChip" hidden><span></span><svg class="icon"><use href="#i-close"/></svg></button>
+            <button id="resetFilters" class="text-action">清除筛选</button>
+          </div>
+          <div class="notice" id="warning" hidden role="alert">
+            <span id="warningText"></span>
+            <button id="reconnect" class="text-action">重试</button>
+          </div>
+          <div id="bulk" hidden>
+            <input type="checkbox" id="selectLoaded" title="全选已加载的记录" aria-label="全选已加载的记录">
+            <strong id="selectedCount"></strong>
+            <button class="text-action" id="openSelected">打开选中</button>
+            <button class="text-action" id="saveSelected">导出选中</button>
+            <button class="square" id="cancelSelection" aria-label="取消选择" title="取消选择"><svg class="icon"><use href="#i-close"/></svg></button>
+          </div>
+        </div>
+        <section id="intro" aria-label="自动归档说明" hidden>
+          <svg class="icon"><use href="#i-shield"/></svg>
+          <div>
+            <p><strong>已开启本机自动归档。</strong>访问时间、标题和完整网址以明文保存在此扩展中。卸载扩展或删除浏览器配置会丢失本机归档。<span id="syncIntro"></span></p>
+            <div class="intro-actions">
+              <button id="introFolder" class="text-action">连接 OneDrive 或本机文件夹</button>
+              <button id="introPreferences" class="text-action" aria-haspopup="dialog">归档设置</button>
+              <button id="introPause" class="text-action">暂停归档</button>
+            </div>
+          </div>
+          <button id="dismissIntro" class="square" aria-label="关闭自动归档说明" title="不再显示"><svg class="icon"><use href="#i-close"/></svg></button>
+        </section>
+        <div id="results" aria-label="历史记录"></div>
+        <div class="empty" id="empty" hidden>
+          <svg class="icon"><use href="#i-search"/></svg>
+          <h2 id="emptyTitle"></h2>
+          <p id="emptyMessage"></p>
+          <button class="secondary" id="emptyAction"></button>
+        </div>
+        <div class="tail" id="tail">
+          <span id="loading" role="status" hidden><span class="spinner"></span><span id="loadingText">正在读取归档…</span></span>
+          <span id="end" role="status" hidden></span>
+          <button class="secondary" id="more" hidden>加载更多<svg class="icon"><use href="#i-down"/></svg></button>
+        </div>
+      </div>
+    </main>
+  </div>
+  <div class="menu" id="menu" role="group" aria-label="记录操作" hidden>
+    <button data-action="domain"><svg class="icon"><use href="#i-globe"/></svg>查看同一网站</button>
+    <button data-action="url"><svg class="icon"><use href="#i-history"/></svg>查看历次访问</button>
+    <button data-action="copy"><svg class="icon"><use href="#i-copy"/></svg>复制链接</button>
+  </div>
+  <dialog id="syntax" aria-labelledby="syntaxTitle">
+    <div class="dialog-head"><h2 id="syntaxTitle">搜索语法</h2><button class="square" data-close aria-label="关闭"><svg class="icon"><use href="#i-close"/></svg></button></div>
+    <div class="dialog-body">
+      <p class="hint">搜索范围包括标题、网址和域名，默认忽略大小写。</p>
+      <h3>模糊搜索</h3>
+      <p class="hint">字符按顺序匹配，中间可以跳过其他字符。多个词用空格分隔，默认每个词都要命中，最多 32 个词。</p>
+      <dl>
+        <dt>gsch</dt><dd>匹配 Google Scholar</dd>
+        <dt>gsch !books</dt><dd>匹配 gsch，排除含 books 的记录</dd>
+        <dt>'paper</dt><dd>连续匹配 paper</dd>
+        <dt>^https</dt><dd>以 https 开头</dd>
+        <dt>.pdf$</dt><dd>以 .pdf 结尾</dd>
+        <dt>paper | book</dt><dd>两者命中任一即可，竖线两侧留空格</dd>
+      </dl>
+      <h3>精确搜索</h3>
+      <p class="hint">完整匹配其中一个字段。例如，输入 example.org 可以找到该域名下的记录，不会匹配域名 www.example.org。</p>
+      <h3>正则表达式</h3>
+      <p class="hint">使用 JavaScript 正则语法，直接输入表达式，无需首尾斜杠。最多 1024 个字符。搜索框会忽略开头的空格，要在表达式开头匹配空格可用 <code>\x20</code>。用 <code>\.pdf$</code> 查找以 .pdf 结尾的记录，开头加 <code>(?-i)</code> 可区分大小写。</p>
+      <h3>在结果中搜索</h3>
+      <p class="hint">先搜索，再点击“在结果中搜索”固定当前条件。新条件可使用其他模式。最多叠加 8 个条件，记录须全部满足。含模糊搜索时按相关度排列，其他搜索按访问时间倒序排列。</p>
+    </div>
+  </dialog>
+  <dialog id="sites" aria-labelledby="sitesTitle">
+    <div class="dialog-head"><h2 id="sitesTitle">常用网站</h2><button class="square" data-close aria-label="关闭"><svg class="icon"><use href="#i-close"/></svg></button></div>
+    <p id="sitesSummary" class="hint"></p>
+    <div id="sitesList" aria-live="polite"></div>
+  </dialog>
+  <dialog id="range" aria-labelledby="rangeTitle">
+    <form id="rangeForm">
+      <div class="dialog-head"><h2 id="rangeTitle">自定义日期</h2><button class="square" type="button" data-close aria-label="关闭"><svg class="icon"><use href="#i-close"/></svg></button></div>
+      <div class="dialog-body dates">
+        <label>开始日期<input type="date" id="from" required></label>
+        <label>结束日期<input type="date" id="to" required></label>
+      </div>
+      <footer><button class="secondary" type="button" data-close>取消</button><button class="primary" type="submit">应用</button></footer>
+    </form>
+  </dialog>
+  <dialog id="preferences" aria-labelledby="prefsTitle">
+    <form id="preferencesForm">
+      <div class="dialog-head"><h2 id="prefsTitle">归档设置</h2><button class="square" type="button" data-close aria-label="关闭"><svg class="icon"><use href="#i-close"/></svg></button></div>
+      <div class="dialog-body">
+        <section class="activity">
+          <div class="line"><h3 id="prefsState">本机归档</h3><button class="secondary" id="toggle" type="button"></button></div>
+          <p id="prefsStats"></p>
+          <p id="prefsLast"></p>
+          <p id="prefsScan"></p>
+          <p class="hint">暂停期间停止采集。恢复后会补录 Edge 仍保留的历史。</p>
+        </section>
+        <section id="appearance" aria-label="主题和图标">
+          <div class="appearance-options">
+            <div>
+              <label for="archiveTheme">主题</label>
+              <select id="archiveTheme">
+                <option value="auto">跟随系统</option>
+                <option value="light">浅色</option>
+                <option value="dark">深色</option>
+              </select>
+            </div>
+            <div id="iconChoice">
+              <label for="toolbarTone">工具栏图标</label>
+              <div class="tone-row">
+                <select id="toolbarTone">
+                  <option value="auto">跟随主题</option>
+                  <option value="black">始终黑色</option>
+                  <option value="white">始终白色</option>
+                </select>
+                <span id="iconSample"><img width="24" height="24" alt=""></span>
+              </div>
+            </div>
+          </div>
+          <p class="hint" id="appearanceHint" role="status"></p>
+        </section>
+        <section id="delaySetting">
+          <label for="delayInput">实时搜索延迟</label>
+          <div class="delay-row">
+            <input id="delayInput" type="number" min="0" max="3000" step="1" value="500" required inputmode="numeric" autocomplete="off" aria-describedby="delayHint">
+            <span>毫秒</span>
+            <button id="delayReset" type="button" class="text-action">恢复默认</button>
+            <button id="delayApply" type="button" class="secondary">应用</button>
+          </div>
+          <p class="hint" id="delayHint">停止输入后等待 0–3000 毫秒再搜索，默认 500 毫秒。按 Enter 可立即搜索。</p>
+          <div class="highlight-heading">
+            <label for="highlightColor">高亮颜色</label>
+            <button id="highlightReset" type="button" class="text-action">恢复黄色</button>
+          </div>
+          <div class="highlight-options">
+            <div id="highlightPresets" role="group" aria-label="常用高亮颜色"></div>
+            <label class="custom-color" for="highlightColor">
+              <input id="highlightColor" type="color" value="#ffeb3b" aria-label="自定义高亮颜色">自定义
+            </label>
+            <mark class="matched">匹配文字</mark>
+          </div>
+          <p class="hint">选择颜色后立即生效并自动保存。</p>
+        </section>
+        <div class="line"><h3>文件夹副本（可选）</h3><button class="text-action" type="button" id="folder">选择文件夹</button></div>
+        <p id="root" class="code"></p>
+        <p class="hint" id="syncNote"></p>
+        <div class="intro-actions" id="folderActions" hidden>
+          <button id="allowFolder" type="button" class="text-action" hidden>重新授权</button>
+          <button id="syncFolder" type="button" class="text-action">立即合并</button>
+          <button id="disconnect" type="button" class="text-action">断开文件夹</button>
+        </div>
+        <label for="deviceName">本机设备名称</label>
+        <input type="text" id="deviceName" maxlength="48" autocomplete="off">
+        <label for="exclude">排除的网站</label>
+        <textarea id="exclude" rows="3" placeholder="example.com" spellcheck="false"></textarea>
+        <p class="hint">每行一个域名，最多 100 个，同时排除子域名。仅影响之后的采集和补录，保留已有归档。</p>
+        <div class="line"><label for="backupDays">本地备份</label><button type="button" id="backup" class="text-action">立即备份</button></div>
+        <select id="backupDays">
+          <option value="0">关闭自动备份</option>
+          <option value="7">每 7 天</option>
+          <option value="30">每 30 天</option>
+        </select>
+        <p class="hint">连接文件夹后可在其 backups 子目录保留完整快照。断开连接不会删除已写入的文件。卸载扩展前请先确认副本完整。</p>
+        <p id="backupPath" class="code" hidden></p>
+        <div class="line"><h3>设置快捷键</h3><button class="text-action" type="button" id="shortcuts">复制地址</button></div>
+        <p class="hint">在 Edge 地址栏打开 <span class="code">edge://extensions/shortcuts</span>，为扩展指定快捷键。Ctrl+H 仍打开 Edge 原生历史。</p>
+      </div>
+      <footer><button type="button" class="secondary" data-close>关闭</button><button class="primary" id="save" type="submit">保存设置</button></footer>
+    </form>
+  </dialog>
+  <dialog id="download" aria-labelledby="downloadTitle">
+    <div class="dialog-head"><h2 id="downloadTitle">导出 CSV</h2><button class="square" data-close aria-label="关闭"><svg class="icon"><use href="#i-close"/></svg></button></div>
+    <div class="dialog-body">
+      <p id="exportSummary"></p>
+      <p class="hint">文件包含完整网址和访问时间，请妥善保存。</p>
+      <p id="exportProgress" role="status" hidden></p>
+    </div>
+    <footer><button class="secondary" data-close>取消</button><button class="primary" id="confirmExport">开始导出</button></footer>
+  </dialog>
+  <div id="toast" role="status" hidden></div>
+</body>
+</html>

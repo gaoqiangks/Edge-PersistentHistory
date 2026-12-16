@@ -1,0 +1,170 @@
+// These adapters use only memory. Never open the test user's real folders.
+import {strict as assert} from 'node:assert';
+import {readFileSync} from 'node:fs';
+import {test} from 'node:test';
+
+class Dir {
+  kind='directory';
+  files=new Map();
+  constructor(name='Edge历史记录') { this.name=name; }
+  async isSameEntry(other) {return this===other}
+  async *entries() {yield* this.files}
+  async getDirectoryHandle(name,{create=false}={}) {
+    if (!this.files.has(name) && create) this.files.set(name,new Dir(name));
+    if (!this.files.has(name)) throw new DOMException('missing','NotFoundError');
+    const dir=this.files.get(name);
+    if (dir.kind!=='directory') throw new DOMException('not a directory','TypeMismatchError');
+    return dir;
+  }
+  async getFileHandle(name,{create=false}={}) {
+    if (!this.files.has(name) && create) this.put(name,'');
+    if (!this.files.has(name)) throw new DOMException('missing','NotFoundError');
+    return this.files.get(name);
+  }
+  put(name,content) {
+    const self=this;
+    this.files.set(name,{
+      name,kind:'file', file:new File([content],name),
+      async getFile(){return this.file},
+      async createWritable(){
+        assert.equal(this.file.size,0,'unexpected overwrite');
+        let text='';
+        return {
+          async write(data){text+=data},
+          async abort(){},
+          async close(){self.files.get(name).file=new File([text],name)}
+        };
+      }
+    });
+  }
+  list(prefix='') {
+    const files=new Map();
+    for(const [key,value] of this.files){
+      if(value.kind==='directory') for(const [inner,file] of value.list(prefix+key+'/')) files.set(inner,file);
+      else files.set(prefix+key,value.file);
+    }
+    return files;
+  }
+}
+
+let db,meta;
+// Inject an in-memory API with the same stable sequence contract as archive-db.
+const source=readFileSync(new URL('../extension/folder-sync.js',import.meta.url),'utf8');
+const mock=source.replace("import {append, readSince, getMeta, setMeta, stats} from './archive-db.js';",
+  'const {append,readSince,getMeta,setMeta,stats}=globalThis.folderTest;');
+const append=async(rows,{sequences}={})=>{
+  let count=0;
+  for(const row of rows){
+    let stored=db.find(r=>r.time===row.time&&r.url===row.url);
+    if(!stored){db.push(stored={...row,seq:db.length+1});count++}
+    sequences?.push(stored.seq);
+  }
+  return count;
+};
+globalThis.folderTest={
+  append, readSince:async(seq,n)=>db.slice(seq,seq+n),
+  stats:async()=>({revision:db.length,count:db.length}),
+  getMeta:async key=>meta.get(key),
+  setMeta:async(key,value)=>meta.set(key,{...structuredClone({...value,handle:null}),handle:value.handle})
+};
+const {syncFolder}=await import('data:text/javascript;base64,'+Buffer.from(mock).toString('base64'));
+delete globalThis.folderTest;
+const profile='a'.repeat(32), id='b'.repeat(64);
+const sample=(n=0)=>({profile,id,time:1752000000000+n,url:'https://example.test/'+n+'?字=123',
+  title:'访问网页',device:'设备A',visitId:String(n),transition:'typed',isLocal:true});
+const line=n=>JSON.stringify(sample(n));
+function setup() {
+  db=[];meta=new Map();
+  const dir=new Dir();
+  return [dir,(options={})=>syncFolder({handle:dir,profile,...options})];
+}
+
+test('empty archive creates nothing, and full backup needs data',async()=>{
+  const [root,sync]=setup();
+  assert.deepEqual(await sync(),{written:0,imported:0,skipped:0,more:false});
+  await assert.rejects(sync({backup:true}),/还没有/);
+  assert.equal(root.files.size,0);
+});
+
+test('legacy JSONL and ISO import, strict row schema, no rewriting, immutable day shards',async()=>{
+  const [root,sync]=setup();
+  let nested=root;
+  for (const name of ['笔记本','f'.repeat(32),'2025','07']) nested=await nested.getDirectoryHandle(name,{create:true});
+  nested.put('2025-07-01.jsonl',line(1)+'\n'+line(2));
+  const legacy={...sample(3),profile:'Default',id:'a8f72c91-36bd-4df8-93bd-93f81540d621',
+    time:new Date(sample(3).time).toISOString()};
+  delete legacy.isLocal;
+  root.put('old.jsonl','\uFEFF'+[JSON.stringify(legacy),line(2),'{"n":1}','<bad>','z'.repeat(820000),line(5)].join('\r\n'));
+  root.put('ignore.txt',line(6));
+  const backups=await root.getDirectoryHandle('backups',{create:true});
+  backups.put('b.jsonl',line(7));
+  const orig=root.list();
+  await append([sample(1),sample(4)]);
+  assert.deepEqual(await sync({full:true}),{written:1,imported:3,skipped:3,more:false});
+  assert.equal(db.length,5);
+  const list=root.list();
+  for (const [key,file] of orig) assert.equal(list.get(key),file);
+  const newFile=[...list.keys()].find(path=>path.startsWith('EdgeArchive/'));
+  assert.match(newFile,/^EdgeArchive\/[a-f0-9]{32}\/2025\/07\/2025-07-\d\d-[a-f0-9]{32}\.jsonl$/);
+  const row=JSON.parse(await list.get(newFile).text());
+  assert.equal(row.url,sample(4).url);
+  assert.equal(row.seq,undefined);
+  assert.equal(Date.parse(row.isoTime),row.time);
+  await append([sample(10)]);
+  assert.equal((await sync()).written,1);
+  assert.equal((await sync({full:true})).written,0);
+  assert.equal((await sync()).written,0);
+  root.put('old.jsonl',line(5));
+  const repaired=await sync({full:true});
+  assert.equal(repaired.written,1,'restore missing legacy row');
+  assert.equal(repaired.skipped,0);
+  assert.equal((await sync({full:true})).written,0);
+});
+
+test('same-named folders do not share cursors, restore physical loss and interruptions',async()=>{
+  const [first,sync]=setup(),second=new Dir(first.name);
+  await append([sample(1),sample(2)]);
+  assert.equal((await sync()).written,2);
+  assert.equal((await sync({handle:second})).written,2);
+  assert.equal((await sync()).written,0);
+  first.files.clear();
+  assert.equal((await sync({full:true})).written,2);
+  const state=meta.get('folder-sync-v1');
+  state.files.clear();state.seq=0;state.dirty=true;
+  assert.equal((await sync()).written,0,'close before cursor commit should trigger physical scan');
+  await append([sample(3)]);
+  const results=await Promise.all([sync(),sync(),sync()]);
+  assert.equal(results.reduce((n,r)=>n+r.written,0),1);
+  const b=await sync({backup:true});
+  assert.equal(b.written,3);
+  assert.match(b.path,/\/backups\//);
+  const saved=[...first.list().keys()].filter(path=>path.startsWith('backups/'));
+  assert.ok(saved.some(name=>name.endsWith('/COMPLETE.txt')));
+  assert.equal((await sync({full:true})).written,0);
+  db=[];meta=new Map();
+  const snapshot=first.files.get('backups').files.get(b.path.split('/').at(-1));
+  assert.deepEqual(await sync({handle:snapshot}),{written:0,imported:3,skipped:0,more:false});
+});
+
+test('corrupt lines counted even for an otherwise empty database',async()=>{
+  const [root,sync]=setup();
+  root.put('broken.jsonl',new Uint8Array([0xff,0xfe,0x0a,0x7b,0x0a]));
+  assert.equal((await sync()).skipped,2);
+  assert.equal((await sync()).skipped,2);
+  assert.equal(root.files.size,1);
+});
+
+test('full reimport over multiple batches preserves distinct visits across dates',async()=>{
+  const [dir,sync]=setup();
+  db=Array.from({length:2100},(_,n)=>({...sample(n),seq:n+1}));
+  await append([{...sample(0),time:sample(0).time+86400000}]);
+  dir.put('from-another-device.jsonl',[7,8,55,2026,2099].map(line).join('\n'));
+  const merged=await sync({full:true});
+  assert.equal(merged.written,2096);
+  assert.equal(merged.imported,0);
+  assert.equal(dir.list().size,4);
+  db=[];meta=new Map();
+  const rebuilt=await sync({full:true});
+  assert.equal(rebuilt.imported,2101);
+  assert.equal(rebuilt.written,0);
+});

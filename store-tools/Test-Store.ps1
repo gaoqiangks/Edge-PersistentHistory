@@ -1,0 +1,21 @@
+﻿[CmdletBinding()]
+param()
+
+$ErrorActionPreference = 'Stop'
+Set-StrictMode -Version Latest
+$base = [IO.Path]::GetFullPath((Join-Path $PSScriptRoot '..'))
+Push-Location -LiteralPath $base
+try {
+    # Each test verifies and extracts the original ZIP into its own temporary profile.
+    [void][IO.Directory]::CreateDirectory((Join-Path $base 'build'))
+    & node tests/browser-store.mjs
+    if ($LASTEXITCODE -ne 0) { throw 'Edge local archive test failed.' }
+
+    & node tests/edge-folder.mjs --zip
+    if ($LASTEXITCODE -ne 0) { throw 'Edge folder sync test failed.' }
+
+    & node tests/toolbar-theme.mjs
+    if ($LASTEXITCODE -ne 0) { throw 'Edge toolbar theme test failed.' }
+} finally {
+    Pop-Location
+}

@@ -1,0 +1,960 @@
+'use strict';
+
+// All text from the host, including synced titles and URLs, is untrusted.
+const $ = id => document.getElementById(id);
+const number = n => Number(n || 0).toLocaleString('zh-CN');
+const pad = n => String(n).padStart(2, '0');
+const dayKey = d => [d.getFullYear(), pad(d.getMonth() + 1), pad(d.getDate())].join('-');
+const clock = d => [d.getHours(), d.getMinutes(), d.getSeconds()].map(pad).join(':');
+const timestamp = ms => ms ? dayKey(new Date(ms)) + ' ' + clock(new Date(ms)) : '暂无';
+const midnight = (d = new Date(), delta = 0) => new Date(d.getFullYear(), d.getMonth(), d.getDate() + delta);
+const countText = n => number(n) + ' 条';
+function el(tag, cls, text) {
+  const node = document.createElement(tag);
+  if (cls) node.className = cls;
+  if (text !== undefined) node.textContent = text;
+  return node;
+}
+function icon(name) {
+  const ns = 'http://www.w3.org/2000/svg';
+  const svg = document.createElementNS(ns, 'svg');
+  const use = document.createElementNS(ns, 'use');
+  svg.setAttribute('class', 'icon');
+  svg.setAttribute('aria-hidden', 'true');
+  use.setAttribute('href', '#i-' + name);
+  svg.append(use);
+  return svg;
+}
+const localClient = location.protocol === 'chrome-extension:' ? import('./browser-client.js') : null;
+async function send(op, args = {}) {
+  if (localClient && (op === 'search' || op === 'top')) return (await localClient).query({...args, op});
+  const reply = await chrome.runtime.sendMessage({...args, op});
+  if (!reply?.ok) throw new Error(reply?.error || '扩展没有响应，请刷新页面重试。');
+  return reply;
+}
+let toastTimer;
+function notify(message, error = false) {
+  const toast = $('toast');
+  // A native modal dialog is in the browser's top layer.
+  (document.querySelector('dialog:modal') || document.body).append(toast);
+  toast.classList.toggle('error', error);
+  toast.textContent = message;
+  toast.hidden = false;
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => { toast.hidden = true; }, error ? 7000 : 3200);
+}
+async function act(button, job) {
+  if (button.disabled) return;
+  button.disabled = true;
+  try { await job(); }
+  catch (e) { notify(e.message, true); }
+  finally { button.disabled = false; }
+}
+async function copy(value) {
+  try { await navigator.clipboard.writeText(value); notify('已复制到剪贴板'); }
+  catch { notify('复制失败，请确认页面已获得焦点并允许写入剪贴板。', true); }
+}
+document.querySelectorAll('[data-close]').forEach(button => {
+  button.onclick = () => button.closest('dialog').close();
+});
+
+// No folder or onboarding step is required to start local collection.
+let status = null, statusVersion = 0, poll;
+const offlineMessage = '暂时无法打开本机归档，请检查可用磁盘空间并重试。';
+const introKey = 'archive-local-info-dismissed';
+let introClosed = false;
+try { introClosed = localStorage.getItem(introKey) === '1'; } catch { /* storage disabled */ }
+$('dismissIntro').onclick = () => {
+  introClosed = true;
+  $('intro').hidden = true;
+  try { localStorage.setItem(introKey, '1'); } catch { /* dismiss for this page only */ }
+};
+function showSetup(s) {
+  document.querySelectorAll('dialog[open]').forEach(d => d.close());
+  closeMenu();
+  closeNav();
+  $('app').hidden = true;
+  $('setup').hidden = false;
+  if (!$('setupForm').contains($('appearance'))) $('setupForm').append($('appearance'));
+  $('introTitle').textContent = '本机归档暂不可用';
+  $('setupMessage').textContent = offlineMessage;
+  $('setupWarning').textContent = s.warning || '';
+  $('setupWarning').hidden = !s.warning;
+  $('chooseFolder').hidden = $('folderHelp').hidden = $('chooseLater').hidden = true;
+  $('retry').hidden = false;
+}
+function stateTitle(s) {
+  if (!s.connected) return '本机归档不可用';
+  if (!s.enabled) return '归档已暂停';
+  if (s.warning) return '归档需要检查';
+  if (s.scanning) return '正在检查补录';
+  return '自动归档已开启';
+}
+function paintStatus(s) {
+  $('stateName').textContent = stateTitle(s);
+  $('stateDot').dataset.state = s.warning || !s.connected ? 'warn' : !s.enabled ? 'pause' : s.scanning ? 'busy' : 'ok';
+  $('stateTotal').textContent = s.connected ? '本机索引共 ' + countText(s.count) : '点此查看归档设置';
+  $('stateInfo').textContent = !s.connected ? '暂时无法读取归档' : s.scanning
+    ? '已检查 ' + number(s.progress) + ' 个网址' : s.pending
+    ? countText(s.pending) + '待写入' : s.lastWrite ? '最近写入 ' + timestamp(s.lastWrite).slice(5) : '暂无本机写入';
+  $('warning').hidden = s.connected && !s.warning;
+  $('warningText').textContent = s.warning || offlineMessage;
+  $('reconnect').textContent = s.waiting ? '重新授权' : '重试';
+  $('rescan').disabled = !s.enabled || !s.connected || (s.scanning && !s.warning);
+  $('rescan').classList.toggle('busy', s.scanning && !s.warning);
+  $('rescan').title = !s.enabled ? '恢复归档后可补录' : '检查 Edge 历史并合并已同步的归档文件';
+  $('popular').disabled = !s.connected;
+  $('export').disabled = !s.connected || !$('searchError').hidden;
+  const device = $('device');
+  const names = [...new Set([...s.devices, device.value].filter(Boolean))];
+  if (JSON.stringify(names) !== device.dataset.options) {
+    const current = device.value;
+    device.replaceChildren(new Option('全部设备', ''), ...names.map(name => new Option(name, name)));
+    device.value = current;
+    device.dataset.options = JSON.stringify(names);
+  }
+  $('root').textContent = s.root ? '已连接 · ' + s.root : '仅保存在此浏览器配置中';
+  $('intro').hidden = introClosed || !s.enabled;
+  $('introFolder').hidden = !!s.root;
+  $('syncIntro').textContent = s.root ? '已连接文件夹“' + s.root + '”。' :
+    '可选 OneDrive 或其他专用文件夹，合并旧记录并自动保存副本。';
+  $('folder').textContent = s.root ? '更换文件夹' : '选择文件夹';
+  $('folderActions').hidden = !s.root;
+  $('allowFolder').hidden = !s.waiting;
+  $('syncFolder').disabled = !s.enabled || s.mirroring;
+  $('syncNote').textContent = s.root ? s.syncFault || (!s.enabled ? '已暂停自动更新。' :
+    s.mirroring ? '正在合并并写入文件夹…' :
+    (s.lastMirror ? '最近合并完成于 ' + timestamp(s.lastMirror) + '。' : '') + '云端同步状态请在 OneDrive 中确认。') :
+    '选择专用文件夹后，将合并已有归档并自动写入全部记录。使用 OneDrive 时请选择“应用／Edge历史记录”。同步目录可能将明文记录上传到云端。';
+  $('prefsState').textContent = stateTitle(s);
+  $('prefsStats').textContent = (s.connected ? '本机索引 ' + countText(s.count) + '，' : '') + '待写入 ' + countText(s.pending);
+  $('prefsLast').textContent = '最近写入　' + (s.connected ? timestamp(s.lastWrite) : '未知');
+  $('prefsScan').textContent = s.scanning ? '已检查 ' + number(s.progress) + ' 个网址' : '上次补录　' + timestamp(s.lastScan);
+  $('toggle').replaceChildren(icon(s.enabled ? 'pause' : 'play'), s.enabled ? '暂停归档' : '恢复归档');
+  $('folder').disabled = !s.connected;
+  $('backup').disabled = $('backupDays').disabled = !s.root || !!s.waiting;
+}
+function schedulePoll() {
+  clearTimeout(poll);
+  if (status && !document.hidden) {
+    poll = setTimeout(() => refresh(), !status.configured || status.scanning || status.pending || status.mirroring ? 1500 : 15000);
+  }
+}
+async function refresh(force = false) {
+  const version = ++statusVersion;
+  clearTimeout(poll);
+  let s;
+  try { s = await send('status'); }
+  catch (e) {
+    s = {devices: [], pending: 0, ...status, connected: false,
+      warning: '无法连接扩展。请重新加载页面。' + e.message};
+  }
+  if (version !== statusVersion) return;
+  const previous = status;
+  status = s;
+  $('boot').hidden = true;
+  if (!s.connected || s.needsFolder) return showSetup(s);
+  const wasHidden = $('app').hidden;
+  if ($('setupForm').contains($('appearance'))) $('delaySetting').before($('appearance'));
+  $('setup').hidden = true;
+  $('app').hidden = false;
+  paintStatus(s);
+  const changed = previous?.count !== s.count || previous?.scanning !== s.scanning ||
+    previous?.connected !== s.connected || previous?.enabled !== s.enabled || viewDay !== dayKey(new Date());
+  if (force || wasHidden || !previous?.configured ||
+      (changed && !selected.size && !menuRow && scrollY < 60 && !busy && !searchTimer && !composing)) {
+    reload();
+  }
+  schedulePoll();
+}
+$('retry').onclick = () => act($('retry'), () => refresh(true));
+$('reconnect').onclick = () => act($('reconnect'), async () => {
+  if (status.waiting) return connectFolder(true);
+  if (status.syncFault) await send('sync');
+  await refresh(true);
+});
+document.addEventListener('visibilitychange', () => {
+  if (document.hidden) clearTimeout(poll);
+  else refresh();
+});
+
+// Preferences and backup actions
+function showPreferences() {
+  closeNav();
+  $('delayInput').value = searchDelay;
+  $('deviceName').placeholder = status.device || '默认使用本机名称';
+  $('deviceName').value = status.deviceName || '';
+  $('exclude').value = status.exclude || '';
+  $('backupDays').value = String(status.backupDays || 0);
+  $('backupPath').hidden = !status.lastBackup;
+  $('backupPath').textContent = '最近备份　' + timestamp(status.lastBackup);
+  $('preferences').showModal();
+  $('preferences').querySelector('.dialog-body').scrollTop = 0;
+}
+$('settings').onclick = $('statusButton').onclick = $('introPreferences').onclick = showPreferences;
+$('preferencesForm').onsubmit = event => {
+  event.preventDefault();
+  const delay = $('delayInput').valueAsNumber;
+  act($('save'), async () => {
+    await send('configure', {
+      deviceName: $('deviceName').value, exclude: $('exclude').value,
+      enabled: status.enabled, backupDays: Number($('backupDays').value)
+    });
+    const persisted = setDelay(delay);
+    $('preferences').close();
+    notify(persisted ? '已保存归档设置' : '归档设置已保存，搜索延迟仅在本页生效。');
+    await refresh();
+  });
+};
+async function setEnabled(enabled) {
+  await send('configure', {enabled});
+  await refresh();
+  notify(enabled ? '已恢复归档，将补录仍可读取的历史。' : '已暂停归档，现有记录仍可查询。');
+}
+$('toggle').onclick = () => act($('toggle'), () => setEnabled(!status.enabled));
+$('introPause').onclick = () => act($('introPause'), () => setEnabled(false));
+$('shortcuts').onclick = () => copy('edge://extensions/shortcuts');
+async function connectFolder(reconnect) {
+  if (!await (await localClient).selectDirectory(reconnect)) return;
+  await refresh(true);
+  $('backupDays').value = String(status.backupDays || 0);
+  notify(status.enabled ? '已连接文件夹，将自动合并已有归档。' : '已连接文件夹，恢复归档后开始合并。');
+}
+for (const button of [$('folder'), $('introFolder'), $('allowFolder')]) {
+  button.onclick = () => act(button, () => connectFolder(button.id === 'allowFolder'));
+}
+$('disconnect').onclick = () => act($('disconnect'), async () => {
+  await send('unbind');
+  await refresh();
+  $('backupDays').value = '0';
+  $('backupPath').hidden = true;
+  notify('已停止写入文件夹。原文件和浏览器内的归档都已保留。');
+});
+$('syncFolder').onclick = () => act($('syncFolder'), async () => {
+  await send('sync');
+  await refresh();
+});
+$('backup').onclick = () => act($('backup'), async () => {
+  $('backupPath').hidden = false;
+  $('backupPath').textContent = '正在备份本机归档…';
+  try {
+    const {path} = await send('backup');
+    $('backupPath').textContent = '备份已保存到 ' + path;
+    await refresh();
+  } catch (e) {
+    $('backupPath').textContent = '备份失败。' + e.message;
+  }
+});
+$('rescan').onclick = async () => {
+  await act($('rescan'), async () => {
+    await send('rescan');
+    notify('正在合并归档文件并检查可补录的历史。');
+    await refresh(true);
+  });
+  paintStatus(status);
+};
+
+// Date windows are half-open in local time, including across DST changes.
+let period = 'all', from = '', to = '', exact = {}, viewDay = '';
+let searchTimer, revision = 0, query = {}, cursor = '', busy = false;
+let composing = false, lastInputAt = 0;
+const delayKey = 'archive-search-delay', defaultDelay = 500;
+let searchDelay = defaultDelay;
+function validDelay(value) {
+  return Number.isInteger(value) && value >= 0 && value <= 3000;
+}
+function queueSearch() {
+  clearTimeout(searchTimer);
+  const remaining = searchDelay - (performance.now() - lastInputAt);
+  searchTimer = setTimeout(reload, Math.max(0, Math.ceil(remaining)));
+}
+function setDelay(value, persist = true) {
+  searchDelay = validDelay(value) ? value : defaultDelay;
+  $('delayInput').value = searchDelay;
+  if (searchTimer && !composing) queueSearch();
+  let saved = true;
+  if (persist) {
+    try { localStorage.setItem(delayKey, String(searchDelay)); } catch { saved = false; }
+  }
+  document.dispatchEvent(new CustomEvent('archive-delay', {detail: searchDelay}));
+  return saved;
+}
+try {
+  const saved = localStorage.getItem(delayKey);
+  if (saved?.trim() && validDelay(Number(saved))) searchDelay = Number(saved);
+} catch { /* keep the default if storage is unavailable */ }
+setDelay(searchDelay, false);
+
+// Change already rendered matches without a new request or touching history.
+const colorKey = 'archive-highlight-color', defaultColor = '#ffeb3b';
+for (const [color, name] of [[defaultColor, '黄色'], ['#99efbb', '绿色'], ['#9fddff', '蓝色'],
+                             ['#ffc2d7', '粉色'], ['#e0c0ff', '紫色']]) {
+  const button = el('button');
+  button.type = 'button';
+  button.dataset.color = color;
+  button.setAttribute('aria-label', name);
+  button.title = name;
+  button.style.setProperty('--swatch', color);
+  button.onclick = () => setHighlight(color);
+  $('highlightPresets').append(button);
+}
+function setHighlight(color, persist = true) {
+  color = /^#[0-9a-f]{6}$/i.test(color) ? color.toLowerCase() : defaultColor;
+  // Choose the higher-contrast foreground for custom dark and light colors.
+  const [r, g, b] = color.slice(1).match(/../g).map(pair => {
+    const v = parseInt(pair, 16) / 255;
+    return v <= 0.04045 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4;
+  });
+  const light = 0.2126 * r + 0.7152 * g + 0.0722 * b;
+  document.documentElement.style.setProperty('--hit-bg', color);
+  document.documentElement.style.setProperty('--hit-text', light > 0.179 ? '#000' : '#fff');
+  if ($('highlightColor').value !== color) $('highlightColor').value = color;
+  for (const button of $('highlightPresets').children) {
+    button.setAttribute('aria-pressed', String(button.dataset.color === color));
+  }
+  if (persist) {
+    try { localStorage.setItem(colorKey, color); }
+    catch { notify('浏览器未允许保存，高亮颜色仅在本页生效。'); }
+  }
+}
+let initialColor;
+try { initialColor = localStorage.getItem(colorKey); } catch { /* use yellow */ }
+setHighlight(initialColor, false);
+$('highlightReset').onclick = () => setHighlight(defaultColor);
+$('highlightColor').oninput = event => setHighlight(event.target.value);
+window.addEventListener('storage', e => {
+  if (e.key === colorKey) setHighlight(e.newValue, false);
+  if (e.key === delayKey) setDelay(e.newValue === null ? defaultDelay : Number(e.newValue), false);
+});
+function applyDelay(reset) {
+  if (!reset && !$('delayInput').reportValidity()) return;
+  const saved = setDelay(reset ? defaultDelay : $('delayInput').valueAsNumber);
+  notify('搜索延迟已设为 ' + searchDelay + ' 毫秒' + (saved ? '' : '，仅在本页生效。'));
+}
+$('delayApply').onclick = () => applyDelay(false);
+$('delayReset').onclick = () => applyDelay(true);
+$('delayInput').onkeydown = event => {
+  if (event.key === 'Enter' && !event.isComposing) {
+    event.preventDefault();
+    applyDelay(false);
+  }
+};
+// Timing observers receive only a phase name, never a query or result.
+function searchPhase(phase) {
+  document.dispatchEvent(new CustomEvent('archive-search-state', {detail: phase}));
+}
+let clauses = [];
+const rows = new Map(), selected = new Set();
+const modeKey = 'archive-search-mode';
+const searchModes = {
+  fuzzy: {
+    label: '模糊',
+    placeholder: '搜索标题、网址或域名',
+    hint: '按序匹配，可不连续，如 gsch 匹配 Google Scholar。空格分词，每个词都要命中。'
+  },
+  exact: {
+    label: '精确',
+    placeholder: '输入完整标题、网址或域名',
+    hint: '完整匹配标题、网址或域名中的任意一项，忽略大小写和输入开头的空格。'
+  },
+  regex: {
+    label: '正则',
+    placeholder: '例如 ^https?://(www\\.)?example\\.org/',
+    hint: '使用 JavaScript 正则语法，无需首尾斜杠。默认忽略大小写，开头加 (?-i) 可区分大小写。'
+  }
+};
+let mode = 'fuzzy';
+try {
+  const saved = localStorage.getItem(modeKey);
+  if (Object.hasOwn(searchModes, saved)) mode = saved;
+} catch { /* storage disabled */ }
+function paintMode() {
+  for (const button of $('modes').querySelectorAll('[data-mode]')) {
+    button.setAttribute('aria-pressed', String(button.dataset.mode === mode));
+    button.title = searchModes[button.dataset.mode].hint;
+  }
+  $('search').placeholder = (clauses.length ? '继续搜索 · ' : '') + searchModes[mode].placeholder;
+  $('search').classList.toggle('pattern', mode === 'regex');
+  $('searchHint').textContent = searchModes[mode].hint;
+}
+paintMode();
+$('searchHelp').onclick = () => $('syntax').showModal();
+$('modes').onclick = event => {
+  const next = event.target.closest('[data-mode]')?.dataset.mode;
+  if (!next || next === mode) return;
+  mode = next;
+  try { localStorage.setItem(modeKey, mode); } catch { /* keep this page's selection */ }
+  paintMode();
+  if ($('search').value || query.q) reload();
+  if (event.detail) $('search').focus({preventScroll: true});
+};
+function searchError(message = '') {
+  $('searchError').textContent = message;
+  $('searchError').hidden = !message;
+  $('search').setAttribute('aria-invalid', String(!!message));
+  $('export').disabled = !status?.connected || !!message;
+  setRefine(false);
+}
+function setRefine(valid) {
+  $('refine').disabled = !valid || !query.q || clauses.length >= 7;
+  $('refine').title = clauses.length >= 7 ? '最多使用 8 个搜索条件，请先移除一个已固定条件。'
+    : $('refine').disabled ? '先输入有效的搜索条件。' : '固定当前条件，继续在匹配的记录中搜索。';
+}
+function rankedQuery() {
+  return query.mode === 'fuzzy' || query.clauses?.some(c => c.mode === 'fuzzy');
+}
+function hasQuery() {
+  return !!query.q || !!query.clauses?.length;
+}
+function isQueryError(message) {
+  return ['正则表达式', '模糊搜索', '精确搜索'].some(text => message.includes(text));
+}
+function filters() {
+  const f = {...exact};
+  if (clauses.length) f.clauses = clauses.slice();
+  const value = $('search').value.trimStart();
+  const q = mode === 'fuzzy' ? value.trimEnd() : value;
+  if (q) Object.assign(f, {q, mode});
+  if ($('device').value) f.device = $('device').value;
+  const today = midnight();
+  if (period === 'custom') {
+    f.start = new Date(from + 'T00:00:00').getTime();
+    f.end = midnight(new Date(to + 'T00:00:00'), 1).getTime();
+  } else if (period !== 'all') {
+    f.start = midnight(today, {today: 0, yesterday: -1, week: -6, month: -29}[period]).getTime();
+    f.end = midnight(today, period === 'yesterday' ? 0 : 1).getTime();
+  }
+  return f;
+}
+function chip(id, title) {
+  $(id).hidden = !title;
+  $(id).firstElementChild.textContent = title || '';
+  $(id).title = title ? '取消筛选 ' + title : '';
+}
+function showFilters() {
+  for (const b of $('periods').querySelectorAll('button')) {
+    if (b.dataset.period === period) {
+      b.setAttribute('aria-current', 'true');
+      $('pageTitle').textContent = b.textContent;
+    } else b.removeAttribute('aria-current');
+  }
+  chip('timeChip', period === 'custom' && (from === to ? from : from + ' 至 ' + to));
+  chip('deviceChip', query.device);
+  chip('siteChip', query.domain || query.url);
+  $('clauses').replaceChildren(...clauses.map((clause, index) => {
+    const button = el('button', 'chip clause');
+    button.dataset.clause = index;
+    const label = searchModes[clause.mode].label;
+    button.title = '移除' + label + '条件 “' + clause.q + '”';
+    button.setAttribute('aria-label', button.title);
+    button.append(el('b', '', label), el('span', '', clause.q), icon('close'));
+    return button;
+  }));
+  $('filters').hidden = !clauses.length && $('timeChip').hidden && $('deviceChip').hidden && $('siteChip').hidden;
+  $('search').placeholder = (clauses.length ? '继续搜索 · ' : '') + searchModes[mode].placeholder;
+  $('keyHint').hidden = !!$('search').value;
+}
+function clearKeywords() {
+  clauses = [];
+  $('search').value = '';
+}
+function clearFilters() {
+  period = 'all';
+  clearKeywords();
+  $('device').value = '';
+  exact = {};
+  reload();
+}
+$('refine').onclick = () => {
+  if ($('refine').disabled || clauses.length >= 7 || !query.q) return;
+  clauses.push({mode: query.mode, q: query.q});
+  $('search').value = '';
+  reload();
+  $('filters').scrollTop = $('filters').scrollHeight;
+  $('search').focus({preventScroll: true});
+};
+$('clauses').onclick = event => {
+  const button = event.target.closest('[data-clause]');
+  if (!button) return;
+  clauses.splice(Number(button.dataset.clause), 1);
+  reload();
+  $('search').focus({preventScroll: true});
+};
+$('periods').onclick = event => {
+  const btn = event.target.closest('[data-period]');
+  if (!btn) return;
+  closeNav();
+  if (btn.dataset.period === 'custom') {
+    $('from').value = from || dayKey(midnight(new Date(), -6));
+    $('to').value = to || dayKey(new Date());
+    $('to').setCustomValidity('');
+    $('range').showModal();
+  } else {
+    period = btn.dataset.period;
+    reload();
+  }
+};
+$('from').oninput = $('to').oninput = () => $('to').setCustomValidity('');
+$('rangeForm').onsubmit = event => {
+  event.preventDefault();
+  if ($('from').valueAsNumber > $('to').valueAsNumber) {
+    $('to').setCustomValidity('结束日期不能早于开始日期。');
+    $('to').reportValidity();
+    return;
+  }
+  from = $('from').value;
+  to = $('to').value;
+  period = 'custom';
+  $('range').close();
+  reload();
+};
+$('device').onchange = () => { closeNav(); reload(); };
+$('deviceChip').onclick = () => { $('device').value = ''; reload(); };
+$('timeChip').onclick = () => { period = 'all'; reload(); };
+$('siteChip').onclick = () => { exact = {}; reload(); };
+$('resetFilters').onclick = clearFilters;
+$('popular').onclick = () => act($('popular'), async () => {
+  closeNav();
+  const {start, end, device} = filters();
+  const scope = period === 'custom' ? from + ' 至 ' + to : $('pageTitle').textContent;
+  $('sitesSummary').textContent = scope + ' · ' + (device || '全部设备') + '。按访问次数排序，点击网站查看记录。';
+  const list = $('sitesList');
+  list.replaceChildren(el('p', '', '正在统计访问次数…'));
+  $('sites').showModal();
+  try {
+    const args = {};
+    if (start !== undefined) Object.assign(args, {start, end});
+    if (device) args.device = device;
+    const {sites} = await send('top', args);
+    if (!sites.length) return list.replaceChildren(el('p', '', '当前日期和设备下没有可统计的网站。'));
+    list.replaceChildren(...sites.map((site, i) => {
+      const item = el('button', 'site');
+      item.title = site.domain;
+      const name = el('b', '', site.domain);
+      name.append(el('small', '', '最近访问 ' + timestamp(site.lastVisit)));
+      item.append(el('small', '', i + 1), name, el('strong', '', number(site.count) + ' 次'), icon('right'));
+      item.onclick = () => {
+        $('sites').close();
+        exact = {domain: site.domain};
+        clearKeywords();
+        reload();
+      };
+      return item;
+    }));
+  } catch (e) {
+    list.replaceChildren(el('p', '', e.message));
+  }
+});
+function handleInput() {
+  // Preserve the caret and leave IME composition undisturbed.
+  if (!composing) {
+    const input = $('search');
+    const count = input.value.length - input.value.trimStart().length;
+    if (count) input.setRangeText('', 0, count, 'preserve');
+  }
+  // Invalidate any in-flight page immediately, before the debounce interval.
+  revision++;
+  clearTimeout(searchTimer);
+  searchTimer = null;
+  busy = false;
+  lastInputAt = performance.now();
+  searchPhase('waiting');
+  searchError();
+  $('loading').hidden = $('more').hidden = true;
+  $('keyHint').hidden = !!$('search').value;
+  if (!composing) queueSearch();
+}
+$('search').oncompositionstart = () => { composing = true; handleInput(); };
+$('search').oncompositionend = () => { composing = false; handleInput(); };
+$('search').oninput = event => {
+  if (event.isComposing) composing = true;
+  handleInput();
+};
+$('search').onkeydown = event => {
+  if (!composing && !event.isComposing && event.keyCode !== 229 && event.key === 'Enter') {
+    event.preventDefault();
+    reload();
+  }
+};
+
+
+// Keep URLs with other schemes searchable and copyable, never execute them.
+function webLink(value) {
+  try {
+    const u = new URL(value);
+    if (u.protocol === 'http:' || u.protocol === 'https:') return u.href;
+  } catch { /* malformed URL from another machine */ }
+  return '';
+}
+// Domain matches refer to the hostname, not a repeated string elsewhere
+// in the path, credentials or query parameters.
+function urlMatches(r) {
+  const ranges = [...(r.highlights?.url || [])];
+  if (r.highlights?.domain?.length && r.domain) {
+    const authority = /^(?:[a-z][a-z0-9+.-]*:)?\/\/(?:[^/?#]*@)?/i.exec(r.url);
+    if (authority) {
+      const start = authority[0].length;
+      const host = r.url.slice(start, start + r.domain.length);
+      if (host.toLowerCase() === r.domain.toLowerCase()) {
+        for (const [at, length] of r.highlights.domain) ranges.push([start + at, length]);
+      }
+    }
+  }
+  return ranges.sort((a,b) => a[0] - b[0]);
+}
+function recordText(cls, value, ranges, offset = 0) {
+  const span = el('span', cls);
+  let cursor = 0;
+  for (const [at, size] of ranges || []) {
+    const start = Math.max(cursor, at - offset);
+    const end = Math.min(value.length, at - offset + size);
+    if (end <= start) continue;
+    if (start > cursor) span.append(value.slice(cursor, start));
+    span.append(el('mark', 'matched', value.slice(start, end)));
+    cursor = end;
+  }
+  if (cursor < value.length) span.append(value.slice(cursor));
+  return span;
+}
+function makeRow(r, date) {
+  const row = el('div', 'entry');
+  row.dataset.id = r.id;
+  const check = el('input');
+  check.type = 'checkbox';
+  check.setAttribute('aria-label', '选择 ' + (r.title || r.url).slice(0, 120));
+  const time = el('time', '', clock(date));
+  if (rankedQuery()) time.prepend(el('span', '', dayKey(date)), ' ');
+  time.dateTime = date.toISOString();
+  time.title = timestamp(r.time);
+  const domain = (r.domain || '').replace(/^www\./i, '');
+  const letter = domain[0]?.toUpperCase();
+  const mark = el('span', 'monogram tone' + ((domain.charCodeAt(0) || 0) % 6));
+  mark.setAttribute('aria-hidden', 'true');
+  if (letter && /[a-z0-9]/i.test(letter)) mark.textContent = letter;
+  else mark.append(icon('globe'));
+  const href = webLink(r.url);
+  const link = el(href ? 'a' : 'div', 'record');
+  if (href) {
+    link.href = href;
+    link.target = '_blank';
+    link.rel = 'noopener noreferrer';
+  }
+  link.title = (href ? '' : '此类网址请复制后自行打开。\n') + (r.title || '') + '\n' + r.url;
+  const urlRanges = urlMatches(r);
+  const label = r.title.trim();
+  const title = label ? recordText('record-title', label, r.highlights?.title, r.title.length - r.title.trimStart().length)
+    : recordText('record-title', r.domain || r.url, r.domain ? r.highlights?.domain : urlRanges);
+  title.dir = 'auto';
+  link.append(title, recordText('record-url', r.url, urlRanges));
+  const device = el('span', 'device-label', r.device + (r.isLocal === false ? ' · 同步' : ''));
+  device.title = r.isLocal === false ? '由 ' + r.device + ' 归档的 Edge 同步记录' : r.device;
+  const actions = el('button', 'square');
+  actions.setAttribute('aria-label', '更多操作');
+  actions.setAttribute('aria-expanded', 'false');
+  actions.title = '更多操作';
+  actions.append(icon('more'));
+  row.append(check, time, mark, link, device, actions);
+  return row;
+}
+function appendRows(batch) {
+  const fragment = document.createDocumentFragment();
+  const ranked = rankedQuery();
+  const now = new Date(), today = dayKey(now), yesterday = dayKey(midnight(now, -1));
+  let group = $('results').lastElementChild;
+  for (const r of batch) {
+    if (rows.has(r.id)) continue;
+    const date = new Date(r.time), key = ranked ? 'relevance' : dayKey(date);
+    if (group?.dataset.day !== key) {
+      const heading = el('h2', 'day-title');
+      if (ranked) {
+        heading.append('搜索结果', el('small', '', '按相关度排序'));
+      } else {
+        const formatted = date.getFullYear() + '年' + (date.getMonth() + 1) + '月' + date.getDate() + '日';
+        const relative = key === today ? '今天' : key === yesterday ? '昨天' : '';
+        const weekday = '星期' + '日一二三四五六'[date.getDay()];
+        heading.append(relative || formatted, el('small', '', (relative ? formatted + '　' : '') + weekday));
+      }
+      group = el('section', ranked ? 'by-score' : '');
+      group.dataset.day = key;
+      group.append(heading, el('div', 'day-list'));
+      fragment.append(group);
+    }
+    rows.set(r.id, r);
+    group.lastElementChild.append(makeRow(r, date));
+  }
+  $('results').append(fragment);
+  selectionState();
+}
+function emptyState(title, text, action, label) {
+  $('emptyTitle').textContent = title;
+  $('emptyMessage').textContent = text;
+  $('emptyAction').hidden = !action;
+  $('emptyAction').textContent = label || '';
+  $('emptyAction').onclick = action;
+  $('empty').hidden = false;
+}
+function reload() {
+  if (composing) return;
+  clearTimeout(searchTimer);
+  searchTimer = null;
+  closeMenu();
+  window.scrollTo(0, 0);
+  viewDay = dayKey(new Date());
+  query = filters();
+  searchError();
+  showFilters();
+  revision++;
+  rows.clear();
+  selected.clear();
+  $('results').replaceChildren();
+  selectionState();
+  $('end').hidden = $('empty').hidden = $('more').hidden = $('loading').hidden = true;
+  busy = false;
+  cursor = '';
+  if (status.connected) loadPage();
+  else emptyState('无法读取归档', offlineMessage, () => refresh(true), '重试');
+}
+async function loadPage() {
+  if (busy || composing || searchTimer) return;
+  const version = revision;
+  const firstPage = !cursor && !rows.size;
+  let phase = 'done';
+  busy = true;
+  $('more').hidden = $('empty').hidden = true;
+  $('loadingText').textContent = rankedQuery() ? '正在匹配并按相关度排序…' : hasQuery() ? '正在搜索归档…' : '正在读取归档…';
+  $('loading').hidden = false;
+  if (firstPage) searchPhase('loading');
+  try {
+    // A time-limited scan can yield an empty chunk with a continuation.
+    // Only show an empty state after the native search has actually finished.
+    const target = rows.size + 80;
+    do {
+      const result = await send('search', {...query, highlight: hasQuery(), limit: target - rows.size, cursor});
+      if (version !== revision) return;
+      if (result.cursor && result.cursor === cursor) throw new Error('搜索进度没有更新，请重试。');
+      setRefine(true);
+      if (result.rows.length) appendRows(result.rows);
+      cursor = result.cursor || '';
+      if (!result.partial && result.rows.length) break;
+    } while (cursor && rows.size < target);
+    if (!rows.size) {
+      if (Object.keys(query).length) {
+        emptyState('未找到匹配的记录', '请尝试其他关键词，或调整日期和设备筛选。', clearFilters, '清除筛选');
+      } else if (status.scanning || status.pending) {
+        emptyState('正在整理历史记录', '本机写入完成后，记录会自动显示在这里。');
+      } else {
+        emptyState('暂无归档记录', status.enabled ? '访问网页后，新的记录会显示在这里。' : '归档已暂停，可在设置中恢复。',
+          status.enabled ? () => $('rescan').click() : showPreferences, status.enabled ? '检查补录' : '归档设置');
+      }
+    } else if (cursor) {
+      $('more').hidden = false;
+    } else {
+      $('end').textContent = '共 ' + countText(rows.size) + '记录';
+      $('end').hidden = false;
+    }
+  } catch (e) {
+    if (version !== revision) return;
+    phase = 'error';
+    if (hasQuery() && isQueryError(e.message)) {
+      searchError(e.message + (rows.size ? ' 下方仅显示部分结果。' : ''));
+    } else {
+      emptyState('读取失败', e.message, loadPage, '重试');
+    }
+  } finally {
+    if (version === revision) {
+      busy = false;
+      $('loading').hidden = true;
+      if (firstPage) searchPhase(phase);
+    }
+  }
+}
+$('more').onclick = loadPage;
+new IntersectionObserver(entries => {
+  if (entries[0].isIntersecting && !$('more').hidden && rows.size < 800 && cursor) loadPage();
+}, {rootMargin: '360px'}).observe($('more'));
+
+// Selection and context actions
+function selectionState() {
+  $('bulk').hidden = !selected.size;
+  $('selectedCount').textContent = '已选 ' + countText(selected.size);
+  $('selectLoaded').checked = !!rows.size && selected.size === rows.size;
+  $('selectLoaded').indeterminate = !!selected.size && selected.size < rows.size;
+}
+function selectAll(checked) {
+  selected.clear();
+  for (const check of $('results').querySelectorAll('input')) {
+    check.checked = checked;
+    if (checked) selected.add(check.closest('.entry').dataset.id);
+  }
+  selectionState();
+}
+$('results').onchange = event => {
+  const id = event.target.closest('.entry').dataset.id;
+  if (event.target.checked) selected.add(id);
+  else selected.delete(id);
+  selectionState();
+};
+$('selectLoaded').onchange = event => selectAll(event.target.checked);
+$('cancelSelection').onclick = () => selectAll(false);
+$('openSelected').onclick = () => act($('openSelected'), async () => {
+  const urls = [...selected].map(id => webLink(rows.get(id).url)).filter(Boolean);
+  if (!urls.length) return notify('仅支持直接打开 HTTP 和 HTTPS 网页。', true);
+  if (urls.length > 8 && !confirm('将在后台打开 ' + urls.length + ' 个标签页，继续吗？')) return;
+  let skipped = selected.size - urls.length;
+  for (const url of urls) {
+    try { await chrome.tabs.create({url, active: false}); } catch { skipped++; }
+  }
+  notify(skipped ? '有 ' + countText(skipped) + '链接无法直接打开。' : '已在新标签页打开所选网页。');
+});
+let menuRow, menuAnchor;
+function closeMenu(returnFocus = false) {
+  $('menu').hidden = true;
+  menuAnchor?.setAttribute('aria-expanded', 'false');
+  if (returnFocus) menuAnchor?.focus({preventScroll: true});
+  menuRow = menuAnchor = null;
+}
+function openMenu(entry, x, y) {
+  closeMenu();
+  menuRow = rows.get(entry.dataset.id);
+  menuAnchor = entry.querySelector('button');
+  menuAnchor.setAttribute('aria-expanded', 'true');
+  const menu = $('menu');
+  menu.querySelector('[data-action=domain]').disabled = !menuRow.domain;
+  menu.hidden = false;
+  const rect = menuAnchor.getBoundingClientRect();
+  const left = x ?? rect.right - menu.offsetWidth;
+  let top = y ?? rect.bottom + 4;
+  if (top + menu.offsetHeight > innerHeight - 8) top = (y ?? rect.top) - menu.offsetHeight - 4;
+  menu.style.left = Math.max(6, Math.min(innerWidth - menu.offsetWidth - 10, left)) + 'px';
+  menu.style.top = Math.max(6, top) + 'px';
+  menu.querySelector('button:enabled').focus({preventScroll: true});
+}
+$('results').onclick = event => {
+  const button = event.target.closest('button');
+  if (button) {
+    if (menuAnchor === button) closeMenu();
+    else openMenu(button.closest('.entry'));
+  }
+};
+$('results').oncontextmenu = event => {
+  const entry = event.target.closest('.entry');
+  if (entry && !event.shiftKey) { event.preventDefault(); openMenu(entry, event.clientX, event.clientY); }
+};
+$('menu').onclick = event => {
+  const action = event.target.closest('button')?.dataset.action;
+  if (!action) return;
+  const r = menuRow;
+  closeMenu(true);
+  if (action === 'copy') return copy(r.url);
+  exact = {[action]: r[action]};
+  period = 'all';
+  $('device').value = '';
+  clearKeywords();
+  reload();
+};
+document.addEventListener('pointerdown', event => {
+  if (menuRow && !$('menu').contains(event.target) && !menuAnchor.contains(event.target)) closeMenu();
+});
+window.addEventListener('scroll', () => { if (menuRow) closeMenu(); }, {passive: true});
+
+
+// CSV uses UTF-8 with BOM. Escape quotes and neutralize spreadsheet formulas.
+function cell(text) {
+  let s = String(text ?? '');
+  if (/^[\s\u0000-\u001f]*[=+\-@＝＋－＠]|^[\t\r\n]/u.test(s)) s = "'" + s;
+  return '"' + s.replaceAll('"', '""') + '"';
+}
+const csvRow = fields => fields.map(cell).join(',') + '\r\n';
+function csvBatch(batch) {
+  return batch.map(r => csvRow([
+    timestamp(r.time), new Date(r.time).toISOString(), r.title, r.url, r.domain,
+    r.device, r.isLocal === false ? 'Edge 同步' : '本机', r.transition, r.id
+  ])).join('');
+}
+let exportJob;
+function requestExport(selection) {
+  if (!selection && searchTimer) reload();
+  const picked = selection ? [...rows.values()].filter(r => selected.has(r.id)) : null;
+  exportJob = {picked, filters: {...query}};
+  $('exportSummary').textContent = picked ? '导出选中的 ' + countText(picked.length) + '记录。' :
+    Object.keys(exportJob.filters).length ? '导出符合当前筛选条件的全部记录，包括尚未加载的结果。' : '导出本机索引中的全部归档记录。';
+  $('confirmExport').disabled = false;
+  $('exportProgress').hidden = true;
+  $('download').showModal();
+}
+$('export').onclick = () => requestExport(false);
+$('saveSelected').onclick = () => requestExport(true);
+$('download').onclose = () => { exportJob = null; };
+$('confirmExport').onclick = async () => {
+  const job = exportJob;
+  const button = $('confirmExport');
+  button.disabled = true;
+  $('exportProgress').hidden = false;
+  $('exportProgress').textContent = '正在读取记录…';
+  try {
+    const parts = ['\ufeff', csvRow(['访问时间（本机时区）', 'UTC 时间', '标题', '网址', '域名', '归档设备', '来源', '访问方式', '记录标识'])];
+    let next = '', total = 0;
+    do {
+      const result = job.picked ? {rows: job.picked} :
+        await send('search', {...job.filters, limit: 200, cursor: next});
+      if (!$('download').open || exportJob !== job) return;
+      if (result.cursor && result.cursor === next) throw new Error('导出进度没有更新，请重试。');
+      if (result.rows.length) parts.push(new Blob([csvBatch(result.rows)]));
+      total += result.rows.length;
+      $('exportProgress').textContent = '已整理 ' + countText(total) + '记录';
+      next = result.cursor;
+    } while (next);
+    if (!total) throw new Error('当前没有可导出的记录。');
+    const url = URL.createObjectURL(new Blob(parts, {type: 'text/csv;charset=utf-8'}));
+    const link = el('a');
+    link.download = 'Edge历史归档-' + dayKey(new Date()) + '.csv';
+    link.href = url;
+    document.body.append(link);
+    link.click();
+    link.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 60000);
+    $('download').close();
+    notify('已生成含 ' + countText(total) + '记录的 CSV 文件。');
+  } catch (e) {
+    if (job !== exportJob) return;
+    if (isQueryError(e.message)) searchError(e.message);
+    button.disabled = false;
+    $('exportProgress').textContent = e.message;
+  }
+};
+
+// Small screens use a dismissible navigation panel.
+function closeNav() {
+  $('sidebar').classList.remove('show');
+  $('scrim').hidden = true;
+  $('content').inert = false;
+  $('navOpen').setAttribute('aria-expanded', 'false');
+}
+$('navOpen').onclick = () => {
+  $('sidebar').classList.add('show');
+  $('scrim').hidden = false;
+  $('content').inert = true;
+  $('navOpen').setAttribute('aria-expanded', 'true');
+  $('navClose').focus();
+};
+$('scrim').onclick = $('navClose').onclick = closeNav;
+window.addEventListener('resize', () => {
+  if (innerWidth > 840) closeNav();
+  closeMenu();
+});
+document.addEventListener('keydown', event => {
+  if ($('app').hidden || event.isComposing || document.querySelector('dialog[open]')) return;
+  if (event.key === 'Escape') {
+    if (menuRow) closeMenu(true);
+    else if (!$('scrim').hidden) { closeNav(); $('navOpen').focus(); }
+    else if (selected.size) { event.preventDefault(); selectAll(false); }
+  }
+  if (event.key === '/' && !event.ctrlKey && !event.metaKey && !event.altKey && !event.target.matches('input,select,textarea')) {
+    event.preventDefault();
+    closeMenu();
+    closeNav();
+    $('search').focus();
+  }
+});
+
+refresh();

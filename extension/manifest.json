@@ -1,0 +1,26 @@
+{
+  "manifest_version": 3,
+  "name": "Edge 历史归档",
+  "description": "安装后自动将 Edge 浏览历史明文保存在本机，无需另装程序。支持精确、模糊和正则搜索，可授权 OneDrive 文件夹保存副本。卸载前请先备份。",
+  "version": "1.3.0",
+  "key": "MIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEA1RLxjpLQb6crBxAVBa0oDwfa9UElP8PKg6UCjdc1bfvMWMUfn2sJn5BniENONW1/N2NIoLKvo3SHm0gTyCV5ZO4oYgxbKg2Q6azYxy1kV6Hn+y3xk9JuNUHLyOm2Y3faY824SsvSF0BW2HXjscCO1+WLHrKn+WwCwq/wYc+kL0Vc5FfvnZ71Cq0ZPi463eMMf9eEm+lZkEAMzRyTZjcv4EYXCUEMSWZfu1vnzDPmcpj7DlnB6FeGshgs7TZhxxmDqGlUukcpq9z491pgP89ev7ojAIpcvrGhfG8UEpPFGotJaf+9+1HjarJ8URc07UIqI4qpNYamIjZ+6/3WmfsQ0wIDAQAB",
+  "permissions": ["history", "storage", "unlimitedStorage", "alarms", "offscreen"],
+  "incognito": "not_allowed",
+  "background": {"service_worker": "background.js", "type": "module"},
+  "action": {
+    "default_title": "打开历史归档",
+    "default_icon": {
+      "16": "icons/toolbar/black-16.png", "20": "icons/toolbar/black-20.png",
+      "24": "icons/toolbar/black-24.png", "32": "icons/toolbar/black-32.png",
+      "40": "icons/toolbar/black-40.png", "48": "icons/toolbar/black-48.png",
+      "64": "icons/toolbar/black-64.png", "128": "icons/toolbar/black-128.png"
+    }
+  },
+  "icons": {"16":"icons/icon16.png","32":"icons/icon32.png","48":"icons/icon48.png","128":"icons/icon128.png"},
+  "commands": {
+    "_execute_action": {"description": "打开历史归档"}
+  },
+  "content_security_policy": {
+    "extension_pages": "default-src 'self'; script-src 'self'; object-src 'none'; connect-src 'none'; img-src 'self' data:; style-src 'self' 'unsafe-inline'; frame-src 'none'; base-uri 'none'; form-action 'none'"
+  }
+}

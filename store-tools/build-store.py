@@ -1,0 +1,72 @@
+"""Build the store and unpacked variants from the same explicit file allowlist."""
+from pathlib import Path
+from zipfile import ZipFile, ZipInfo, ZIP_DEFLATED
+import json, hashlib, re
+base=Path(__file__).resolve().parent.parent
+src=base/'extension'
+out=base/'商店发布'/'01-扩展包'
+out.mkdir(parents=True,exist_ok=True)
+cfg=json.loads((base/'store-tools'/'listing.json').read_text(encoding='utf-8'))
+version=cfg['version']
+package=out/f'EdgeHistoryArchive-{version}.zip'
+def data(obj):
+    return (json.dumps(obj,ensure_ascii=False,indent=2)+'\n').encode()
+parts={}
+for file in ['history.css','background.js','queue.js','records.js','history.html','history.js',
+             'theme.js','toolbar.js','appearance.js','appearance.css','offscreen.html','offscreen.js',
+             'archive-db.js','browser-client.js','folder-sync.js','query.js','search-worker.js']:
+    parts[file]=(src/file).read_text(encoding='utf-8').encode()
+for size in [16,24,32,48,128]:
+    name=f'icons/icon{size}.png'
+    parts[name]=(src/name).read_bytes()
+manifest=json.loads((src/'manifest.json').read_text(encoding='utf-8'))
+for size in (16,20,24,32,40,48,64,128):
+    assert manifest['action']['default_icon'][str(size)]==f'icons/toolbar/black-{size}.png'
+    for color in ('black','white'):
+        name=f'icons/toolbar/{color}-{size}.png'
+        parts[name]=(src/name).read_bytes()
+assert manifest['version']==version and manifest['name']==cfg['name']
+assert manifest['description']==cfg['short']
+assert manifest['manifest_version']==3 and set(manifest['permissions'])==set(cfg['permissions'])
+assert not any(k in manifest for k in ('content_scripts','host_permissions','update_url'))
+manifest.pop('key',None)
+manifest.update(default_locale="zh_CN",name="__MSG_extensionName__",description="__MSG_extensionDescription__")
+parts['manifest.json']=data(manifest)
+parts['_locales/zh_CN/messages.json']=data({'extensionName':{'message':cfg['name']},'extensionDescription':{'message':cfg['short']}})
+assert len(cfg['short'])<=132 and len(cfg['terms'])<=7 and max(map(len,cfg['terms']))<=30
+assert sum(len(w.split()) for w in cfg['terms'])<=21
+for file,b in parts.items():
+    if file.endswith('.png'): continue
+    assert not re.search(rb'(?i)users[\\/]|(?:^|[\s"\x27])[a-z]:[\\/]|localhost|127\.0\.0\.1|\.jsonl["\x27]\s*:|fcldlcdnockfdfciplnoiogfpebgemic|https?://(?!www\.w3\.org/|\x27 \+ domain)|\bfetch\s*\(|XMLHttpRequest|history\.(delete|addUrl)|chrome\.bookmarks|nativeMessaging|connectNative|\.exe\b',b),file
+with ZipFile(package,'w') as z:
+    for file in sorted(parts):
+        info=ZipInfo(file,(2026,12,16,0,0,0))
+        info.compress_type=ZIP_DEFLATED
+        info.external_attr=0o100644<<16
+        z.writestr(info,parts[file])
+with ZipFile(package) as z:
+    assert z.testzip() is None and set(z.namelist())==set(parts)
+    assert all(z.read(k)==v for k,v in parts.items())
+digest=hashlib.sha256(package.read_bytes()).hexdigest()
+(package.with_suffix('.zip.sha256')).write_text(digest+'  '+package.name+'\n',encoding='utf-8')
+print(package.name,len(parts),'files',package.stat().st_size,'bytes SHA256',digest)
+
+# Only the unpacked build carries our stable developer public key. The store
+# assigns its own ID and the two variants have separate databases.
+offline=base/'release'/f'Edge历史归档-{version}.zip'
+offline.parent.mkdir(exist_ok=True)
+local_parts={k:v for k,v in parts.items() if not k.startswith('_locales/')}
+local_parts['manifest.json']=(src/'manifest.json').read_bytes()
+with ZipFile(offline,'w') as z:
+    for file in sorted(local_parts):
+        info=ZipInfo(file,(2026,12,16,0,0,0))
+        info.compress_type=ZIP_DEFLATED
+        info.external_attr=0o100644<<16
+        z.writestr(info,local_parts[file])
+with ZipFile(offline) as z:
+    assert z.testzip() is None and set(z.namelist())==set(local_parts)
+    assert all(z.read(k)==v for k,v in local_parts.items())
+    assert 'key' in json.loads(z.read('manifest.json'))
+local_hash=hashlib.sha256(offline.read_bytes()).hexdigest()
+offline.with_suffix('.zip.sha256').write_text(local_hash+'  '+offline.name+'\n',encoding='utf-8')
+print(offline.name,len(local_parts),'files',offline.stat().st_size,'bytes SHA256',local_hash)

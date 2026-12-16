@@ -1,0 +1,11 @@
+{
+  "name": "edge-persistent-history",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "test": "node --test tests/browser-query.test.mjs tests/records.test.mjs tests/folder-sync.test.mjs"
+  },
+  "devDependencies": {
+    "playwright": "1.62.1"
+  }
+}

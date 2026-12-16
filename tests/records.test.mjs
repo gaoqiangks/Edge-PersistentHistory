@@ -1,0 +1,93 @@
+import {test} from 'node:test';
+import {strict as assert} from 'node:assert';
+import {readFileSync, readdirSync} from 'node:fs';
+import {createHash} from 'node:crypto';
+import {normalizeSettings, allowUrl, selectBatch, newScan, splitWindow, record} from '../extension/records.js';
+
+const prefs = normalizeSettings({enabled:true}, {deviceName:'',backupDays:0,exclude:''});
+const item = {url:'https://example.test/论文?a=b#2', title:'研究\0笔记'};
+const visit = {visitId:'1234',visitTime:1789540542123.15,transition:'typed',isLocal:false};
+
+test('stable identity per visit, profile and URL, independent of mutable metadata',async()=>{
+  const a = await record(item,visit,prefs);
+  const b = await record({...item,title:'changed'},visit,{...prefs,deviceName:'办公室'});
+  const c = await record(item,{...visit,visitId:'54321'},prefs);
+  const d = await record(item,visit,{...prefs,profile:'new'});
+  assert.equal(a.id,b.id);
+  assert.notEqual(a.id,c.id);
+  assert.notEqual(a.id,d.id);
+  assert.equal(a.time,Math.trunc(visit.visitTime));
+  assert.equal(a.title,'研究笔记');
+  assert.equal(a.isLocal,false);
+  assert.equal(a.url,item.url);
+  assert.match(a.profile,/^[0-9a-f]{32}$/);
+  assert.match(a.id,/^[0-9a-f]{64}$/);
+});
+test('domain exclusions include subdomains but not suffix collisions',()=>{
+  const x=normalizeSettings({enabled:true,exclude:'Example.org.\nexample.org\n示例.测试'},prefs);
+  assert.equal(x.exclude.split('\n').length,2);
+  assert.equal(allowUrl('https://sub.example.org.:8443/x',x.exclude),false);
+  assert.equal(allowUrl('https://示例.测试/x',x.exclude),false);
+  assert.equal(allowUrl('https://notexample.org/',x.exclude),true);
+  assert.equal(allowUrl('https://example.org.example.com/',x.exclude),true);
+  for(const exclude of ['*.org','https://bad','bad/path','wrong domain','../','-prefix.test']){
+    assert.throws(()=>normalizeSettings({enabled:true,exclude},prefs));
+  }
+  for(const deviceName of ['..','/.','a\\b','bad:device','a\0b','b'.repeat(49)])
+    assert.throws(()=>normalizeSettings({enabled:true,deviceName},prefs));
+});
+test('saturated time windows never drop boundary candidates',()=>{
+  const scan = newScan(0, 64);
+  const visits = Array.from({length:6553},(_,i)=>i%65 + (i%3 ? 0.5 : 0));
+  visits.push(...new Array(1000).fill(11));
+  let total=0;
+  while (scan.stack.length){
+    const w=scan.stack.pop();
+    const hits=visits.filter(v=>v>=w[0] && v<w[1]).length;
+    if(hits>=w[2]) scan.stack.push(...splitWindow(w));
+    else total+=hits;
+  }
+  assert.equal(total, visits.length);
+});
+test('bounded request even on hostile long strings',()=>{
+  const batch=selectBatch(Array.from({length:175},()=>({url:'"'.repeat(65000),title:'文'.repeat(16000)})));
+  assert.ok(batch.length>0 && batch.length<175);
+  assert.ok(Buffer.byteLength(JSON.stringify({op:'append',rows:batch}))<8*1024*1024);
+});
+test('manifest identity, least privileges, no native Edge mutations or external resources',()=>{
+  const dir=new URL('../extension/',import.meta.url);
+  const m=JSON.parse(readFileSync(new URL('manifest.json',dir)));
+  const id=createHash('sha256').update(Buffer.from(m.key,'base64')).digest('hex').slice(0,32)
+    .replace(/./g,h=>String.fromCharCode(parseInt(h,16)+97));
+  assert.equal(id,'fcldlcdnockfdfciplnoiogfpebgemic');
+  assert.equal(m.incognito,'not_allowed');
+  assert.deepEqual(m.permissions.sort(),['alarms','history','offscreen','storage','unlimitedStorage']);
+  const watcher=readFileSync(new URL('offscreen.js',dir),'utf8');
+  assert.doesNotMatch(watcher,/chrome\.(history|storage|tabs|action)|\bfetch\s*\(|XMLHttpRequest/);
+  assert.equal(m.host_permissions,undefined);
+  assert.equal(m.chrome_url_overrides,undefined);
+  assert.equal(m.content_scripts,undefined);
+  assert.equal(m.commands._execute_action.suggested_key,undefined);
+  const src=readdirSync(dir).filter(f=>/\.js$/.test(f)).map(f=>readFileSync(new URL(f,dir),'utf8')).join('\n');
+  const calls=[...src.matchAll(/chrome\.history\.(\w+)/g)].map(m=>m[1]);
+  assert.deepEqual([...new Set(calls)].sort(),['getVisits','onVisited','search']);
+  assert.doesNotMatch(src,/chrome\.(bookmarks|browsingData|runtime\.connectNative|scripting|cookies|management)|\bfetch\s*\(|XMLHttpRequest|\.innerHTML\s*=/);
+});
+test('theme follows the browser, with independent manual overrides and valid icon sizes',async()=>{
+  const {appearance, iconPath}=await import('../extension/theme.js');
+  for(const dark of [true,false]) for(const theme of ['auto','light','dark','unknown']) {
+    for(const tone of ['auto','black','white','unknown']) {
+      const actual=appearance({archiveTheme:theme,toolbarTone:tone},dark);
+      const effective=['light','dark'].includes(theme)?theme:(dark?'dark':'light');
+      const color=['black','white'].includes(tone)?tone:(effective==='light'?'black':'white');
+      assert.equal(actual.effective,effective);
+      assert.equal(actual.icon,color);
+      assert.equal(actual.watch,!['light','dark'].includes(theme)&&!['white','black'].includes(tone));
+    }
+  }
+  for(const n of [16,20,24,32,40,48,64,128]) for(const tone of ['white','black']) {
+    const png=readFileSync(new URL('../extension/'+iconPath(tone,n),import.meta.url));
+    assert.equal(png.readUInt32BE(16),n);
+    assert.equal(png.readUInt32BE(20),n);
+  }
+});
