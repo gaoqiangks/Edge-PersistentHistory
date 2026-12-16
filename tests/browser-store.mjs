@@ -1,37 +1,12 @@
 // Run with node tests/browser-store.mjs. Only the new temporary Edge profile
 // is instrumented. The unpacked files come directly from the verified store ZIP.
-import {chromium} from 'playwright';
-import {join, dirname} from 'node:path';
-import {fileURLToPath} from 'node:url';
-import {existsSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync} from 'node:fs';
-import {execFileSync} from 'node:child_process';
-import {createHash} from 'node:crypto';
 import {strict as assert} from 'node:assert';
+import {desktop} from './desktop.mjs';
+import {join} from 'node:path';
+import {existsSync} from 'node:fs';
 import {setTimeout as pause} from 'node:timers/promises';
 
-const root = dirname(dirname(fileURLToPath(import.meta.url)));
-const {version} = JSON.parse(readFileSync(join(root,'store-tools','listing.json'),'utf8'));
-const zip = join(root,'商店发布','01-扩展包','EdgeHistoryArchive-'+version+'.zip');
-const digest = createHash('sha256').update(readFileSync(zip)).digest('hex');
-assert.equal(digest,readFileSync(zip+'.sha256','utf8').trim().split(/\s/)[0]);
-const work = mkdtempSync(join(root,'build','isolated-browser-'));
-process.env.TMP = process.env.TEMP = work;
-const profile = join(work,'profile'), ext = join(work,'extension');
-execFileSync('tar.exe',['-xf',zip,'-C',mkdirSync(ext,{recursive:true})]);
-mkdirSync(join(profile,'Default'),{recursive:true});
-writeFileSync(join(profile,'First Run'),'');
-writeFileSync(join(profile,'Default','Preferences'),JSON.stringify({
-  first_run_tabs:[], sync:{suppress_start:true},distribution:{skip_first_run_ui:true,import_history:false,
-    import_bookmarks:false},import:{history:false,bookmarks:false},browser:{has_seen_welcome_page:true}
-}));
-const launch = (seed=false) => chromium.launchPersistentContext(profile,{
-  channel:'msedge',headless:true,locale:'zh-CN',ignoreDefaultArgs:['--disable-extensions'],
-  args:[...(seed?['--disable-extensions']:['--disable-extensions-except='+ext,'--load-extension='+ext]),'--no-first-run','--disable-sync',
-    '--disable-default-apps','--disable-background-networking','--no-default-browser-check',
-    '--disable-gpu','--disable-component-update'],
-  env:{...process.env,OneDrive:'',OneDriveConsumer:'',OneDriveCommercial:'',
-    EHA_DATA:join(work,'data'),EHA_ROOT:join(work,'archive')}
-});
+const {work,launch}=desktop('browser');
 async function until(probe, label) {
   for (let i=0; i<150; i++) {
     const result = await probe();

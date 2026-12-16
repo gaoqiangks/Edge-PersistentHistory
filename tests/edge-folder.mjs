@@ -2,50 +2,10 @@
 // Real Edge MV3, IndexedDB and FileSystemDirectoryHandle. The directory comes
 // from the fresh profile's origin-private file system, never from a user picker.
 import {strict as assert} from 'node:assert';
-import {chromium} from 'playwright';
-import {join,dirname} from 'node:path';
-import {fileURLToPath} from 'node:url';
-import {createHash} from 'node:crypto';
-import {execFileSync} from 'node:child_process';
-import {cpSync,existsSync,mkdirSync,mkdtempSync,readFileSync,writeFileSync} from 'node:fs';
+import {desktop} from './desktop.mjs';
 import {setTimeout as delay} from 'node:timers/promises';
 
-const base=dirname(dirname(fileURLToPath(import.meta.url)));
-const {version} = JSON.parse(readFileSync(join(base,'store-tools','listing.json'),'utf8'));
-const work=mkdtempSync(join(base,'build','isolated-folder-'));
-process.env.TMP=process.env.TEMP=work;
-const ext=join(work,'extension'),profile=join(work,'profile');
-const zipMode=process.argv.includes('--zip');
-if (zipMode) {
-  const zip=join(base,'商店发布','01-扩展包','EdgeHistoryArchive-'+version+'.zip');
-  const hash=createHash('sha256').update(readFileSync(zip)).digest('hex');
-  assert.equal(hash,readFileSync(zip+'.sha256','utf8').trim().split(/\s+/)[0]);
-  mkdirSync(ext);
-  execFileSync('tar.exe',['-xf',zip,'-C',ext]);
-  console.log('Unmodified store ZIP',hash);
-} else {
-  cpSync(join(base,'extension'),ext,{recursive:true});
-}
-const m=JSON.parse(readFileSync(join(ext,'manifest.json'),'utf8'));
-assert.equal(m.version,version);
-assert.ok(!m.permissions.includes('nativeMessaging'));
-assert.ok(!readFileSync(join(ext,'background.js'),'utf8').includes('connectNative'));
-assert.ok(!existsSync(profile));
-mkdirSync(join(profile,'Default'),{recursive:true});
-writeFileSync(join(profile,'First Run'),'');
-writeFileSync(join(profile,'Default','Preferences'),JSON.stringify({
-  first_run_tabs:[],sync:{suppress_start:true},distribution:{skip_first_run_ui:true,
-    import_history:false,import_bookmarks:false},import:{history:false,bookmarks:false},
-  browser:{has_seen_welcome_page:true}
-}));
-const launch=()=>chromium.launchPersistentContext(profile,{
-  channel:'msedge',headless:true,locale:'zh-CN',ignoreDefaultArgs:['--disable-extensions'],
-  args:['--disable-extensions-except='+ext,'--load-extension='+ext,'--no-first-run','--disable-sync',
-    '--disable-default-apps','--disable-background-networking','--no-default-browser-check',
-    '--disable-gpu','--disable-component-update'],
-  env:{...process.env,OneDrive:'',OneDriveConsumer:'',OneDriveCommercial:'',
-    EHA_DATA:join(work,'unused-cache'),EHA_ROOT:join(work,'unused-host')}
-});
+const {launch}=desktop('folder',process.argv.includes('--zip'));
 const wait=async(probe,label)=>{
   for(let i=0;i<180;i++){
     const value=await probe();
@@ -96,6 +56,7 @@ async function listing(){
 const target='https://folder-test.example.test/';
 try {
   await open(true);
+  assert.equal(await page.evaluate(()=>typeof window.showDirectoryPicker),'function','Native folder API in Edge');
   const empty=await ready();
   assert.equal(empty.count,0,'Fresh Edge profile should be empty. Do not use imported history.');
   assert.equal(empty.lastMirror,0);

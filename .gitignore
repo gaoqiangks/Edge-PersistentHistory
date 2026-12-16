@@ -3,6 +3,11 @@
 /*
 !/.gitignore
 !/.gitattributes
+!/.github/
+/.github/*
+!/.github/workflows/
+/.github/workflows/*
+!/.github/workflows/desktop.yml
 !/README.md
 !/build.ps1
 !/make-icons.ps1
@@ -19,6 +24,7 @@
 /tests/*
 !/tests/browser-query.test.mjs
 !/tests/browser-store.mjs
+!/tests/desktop.mjs
 !/tests/edge-folder.mjs
 !/tests/folder-sync.test.mjs
 !/tests/records.test.mjs
