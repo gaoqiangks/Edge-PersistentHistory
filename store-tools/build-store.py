@@ -23,8 +23,9 @@ manifest=json.loads((src/'manifest.json').read_text(encoding='utf-8'))
 for size in (16,20,24,32,40,48,64,128):
     assert manifest['action']['default_icon'][str(size)]==f'icons/toolbar/black-{size}.png'
     for color in ('black','white'):
-        name=f'icons/toolbar/{color}-{size}.png'
-        parts[name]=(src/name).read_bytes()
+        for prefix in ('','book-','hourglass-','classic-'):
+            name=f'icons/toolbar/{prefix}{color}-{size}.png'
+            parts[name]=(src/name).read_bytes()
 assert manifest['version']==version and manifest['name']==cfg['name']
 assert manifest['description']==cfg['short']
 assert manifest['manifest_version']==3 and set(manifest['permissions'])==set(cfg['permissions'])

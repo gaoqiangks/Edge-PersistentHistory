@@ -1,6 +1,6 @@
 # Persistent History
 
-**Edge 历史归档 1.3.3** 适用于 Windows、macOS 和 Linux 上的桌面版 Microsoft Edge。三种系统使用同一份扩展。**首次安装后自动启用本机归档**，补录当前 Edge 配置中仍可读取的历史，并持续保存新访问。无需安装助手、登录云盘或选择目录。可以按标题、网址或域名搜索，在结果中继续筛选。
+**Edge 历史归档 1.3.4** 适用于 Windows、macOS 和 Linux 上的桌面版 Microsoft Edge。三种系统使用同一份扩展。**首次安装后自动启用本机归档**，补录当前 Edge 配置中仍可读取的历史，并持续保存新访问。无需安装助手、登录云盘或选择目录。可以按标题、网址或域名搜索，在结果中继续筛选。
 
 **卸载前请先备份。** 浏览器会在移除扩展时删除扩展内的数据库。已写入独立文件夹的副本会保留。详见[隐私政策](https://gaoqiangks.github.io/edge-history-archive/privacy.html)。
 
@@ -10,13 +10,13 @@
 
 **在本地加载**时，可使用本地包或直接加载源码。
 
-1. 将 `release/Edge历史归档-1.3.3.zip` 解压到固定目录。若使用源码，可克隆本仓库，或在 GitHub 点击 **Code → Download ZIP** 并解压，无需编译。
+1. 将 `release/Edge历史归档-1.3.4.zip` 解压到固定目录。若使用源码，可克隆本仓库，或在 GitHub 点击 **Code → Download ZIP** 并解压，无需编译。
 2. 在 Edge 地址栏打开 `edge://extensions/`，开启“开发人员模式”，点击“加载解压缩的扩展”。
 3. 选择解压后直接包含 `manifest.json` 的目录。若使用源码，请选择仓库里的 [`extension`](extension/) 目录。使用期间请保留这个目录。
 
 本地加载版与商店版使用不同的扩展 ID，数据库相互独立。切换安装方式前先备份，建议每个 Edge 配置只启用一份。
 
-**打开归档**时，点击 Edge 扩展菜单中的“Edge 历史归档”，或将档案盒图标固定到工具栏。在 `edge://extensions/shortcuts` 可设置快捷键。扩展不会接管 [Edge 原生历史快捷键](https://support.microsoft.com/en-us/edge/keyboard-shortcuts-in-microsoft-edge)。Windows 和 Linux 使用 `Ctrl+H`，macOS 使用 `⌘Y`。
+**打开归档**时，点击 Edge 扩展菜单中的“Edge 历史归档”，或将扩展图标固定到工具栏。在 `edge://extensions/shortcuts` 可设置快捷键。扩展不会接管 [Edge 原生历史快捷键](https://support.microsoft.com/en-us/edge/keyboard-shortcuts-in-microsoft-edge)。Windows 和 Linux 使用 `Ctrl+H`，macOS 使用 `⌘Y`。
 
 首次补录需要时间，可以在“归档设置”查看进度，或点击“检查补录”。离线时也能归档和搜索。扩展不修改 Edge 原有历史，不写入收藏夹，不在 InPrivate 中运行。打开某个搜索结果时，Edge 会按正常浏览规则记录该访问。
 
@@ -68,7 +68,8 @@
 
 - **日期和时间**会在设置中实时预览。每条记录默认分两行显示本地日期和时间，如 2026-12-17 和 02:35:07。可选择 6 种日期格式、12 或 24 小时制、是否显示秒数，以及是否并排显示日期和时间。更改后自动保存，保留当前搜索条件和已选记录，不改变归档文件和 CSV 导出格式。
 - **实时搜索延迟**默认为 500 毫秒，可设为 0 至 3000 毫秒后点击“应用”。**高亮颜色**默认为黄色，选择新颜色会立即保存。
-- **主题**支持跟随系统、浅色和深色。**工具栏图标**默认跟随主题，浅色时用黑色图标，深色时用白色图标。若 Edge 自定义工具栏与系统配色不同，可独立固定黑色或白色图标。
+- **主题**支持跟随系统、浅色和深色。**工具栏图标颜色**默认跟随主题，浅色时用黑色图标，深色时用白色图标。若 Edge 自定义工具栏与系统配色不同，可独立固定黑色或白色图标。
+- 在**归档设置 → 图标样式**中点选「线框归档」（默认）、「书页」、「沙漏」或「经典实心」。工具栏、归档页标识和标签页图标随即切换，重启后保留所选样式。固定工具栏颜色不影响归档页配色。
 - **排除的网站**每行填写一个域名，最多 100 个，包含对应子域名。只影响后续采集和补录，已有归档会保留。暂停后停止采集，恢复时会补录 Edge 仍保留的访问。
 
 “导出 CSV”可导出筛选结果或选中记录。完整恢复请使用 JSONL 快照。
@@ -98,7 +99,7 @@ npm ci --no-bin-links --ignore-scripts
 ```
 
 - `-Test` 检查扩展 JavaScript 语法，并运行 `browser-query.test.mjs`、`records.test.mjs`、`folder-sync.test.mjs`，覆盖查询、记录处理和文件夹合并。
-- 构建生成商店提交包 `商店发布/01-扩展包/EdgeHistoryArchive-1.3.3.zip` 和本地试用包 `release/Edge历史归档-1.3.3.zip`。生成 ZIP 不代表已经通过审核。
-- `-EdgeTest` 通过 `store-tools/Test-Store.ps1` 从 ZIP 加载扩展，使用独立的 Edge 测试配置。`browser-store.mjs` 和 `search-ui.mjs` 检查首次安装、采集、持久化、日期和时间格式及搜索。`edge-folder.mjs --zip` 检查旧记录合并、重启、权限丢失后的补写、备份和断开。`toolbar-theme.mjs` 检查图标跟随主题和手动设置。
+- 构建生成商店提交包 `商店发布/01-扩展包/EdgeHistoryArchive-1.3.4.zip` 和本地试用包 `release/Edge历史归档-1.3.4.zip`。生成 ZIP 不代表已经通过审核。
+- `-EdgeTest` 通过 `store-tools/Test-Store.ps1` 从 ZIP 加载扩展，使用独立的 Edge 测试配置。`browser-store.mjs` 和 `search-ui.mjs` 检查首次安装、采集、持久化、日期和时间格式及搜索。`edge-folder.mjs --zip` 检查旧记录合并、重启、权限丢失后的补写、备份和断开。`toolbar-theme.mjs` 检查四款图标、自动切换配色、手动设置和重启后保留选择。
 - 浏览器测试默认使用本机稳定版 Edge，并在 `build/` 下创建独立测试配置。可通过 `EDGE_EXECUTABLE` 指定浏览器可执行文件，通过 `EDGE_TEST_WORKDIR` 指定测试工作目录。
 - 文件夹测试先检查浏览器是否提供目录选择接口，再使用浏览器沙盒文件系统和模拟的目录选择器。系统授权窗口和真实跨机传输需要另行验证。

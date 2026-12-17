@@ -26,11 +26,12 @@ async function updateIcon() {
       await chrome.offscreen.closeDocument();
     }
   }
-  const {icon} = appearance(settings, dark);
-  if (lastIcon === icon) return;
-  const path = Object.fromEntries(sizes.map(size => [size, iconPath(icon, size)]));
+  const {icon, style} = appearance(settings, dark);
+  const current = iconPath(icon, sizes[0], style);
+  if (lastIcon === current) return;
+  const path = Object.fromEntries(sizes.map(size => [size, iconPath(icon, size, style)]));
   await chrome.action.setIcon({path});
-  lastIcon = icon;
+  lastIcon = current;
 }
 
 // A single queue also prevents multiple createDocument calls during installation.
@@ -38,7 +39,7 @@ function refresh() {
   latest = latest.then(updateIcon).catch(error => console.warn('更新工具栏图标失败', error));
 }
 chrome.storage.onChanged.addListener((changes, area) => {
-  if (area === 'local' && (changes.archiveTheme || changes.toolbarTone)) refresh();
+  if (area === 'local' && Object.keys(themeDefaults).some(key => key in changes)) refresh();
 });
 chrome.runtime.onMessage.addListener((message, sender, reply) => {
   if (sender.id !== chrome.runtime.id || sender.url !== watcherUrl ||

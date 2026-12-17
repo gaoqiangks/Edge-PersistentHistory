@@ -23,6 +23,29 @@ const status = async page=>{
   const s=await page.evaluate(()=>chrome.runtime.sendMessage({op:'status'}));
   assert.ok(s.configured && s.enabled && s.connected && !s.root);
 };
+const styleRadio='input[type=radio][name=toolbarStyle]';
+const icon=(style,ink,size)=>'icons/toolbar/'+(style==='archive'?'':style+'-')+ink+'-'+size+'.png';
+async function checkToolbar(sw,count,style,ink){
+  const paths=await until(()=>sw.evaluate(({n,first})=>self.themeLog.slice(n).find(p=>p[16]===first),
+    {n:count,first:icon(style,ink,16)}),'setIcon '+style+' '+ink);
+  assert.deepEqual(paths,Object.fromEntries([16,20,24,32,40,48,64,128].map(s=>[s,icon(style,ink,s)])));
+}
+async function chooseStyle(page,sw,style,ink){
+  const count=await sw.evaluate(()=>self.themeLog.length);
+  const radio=page.locator(styleRadio+'[value="'+style+'"]');
+  const label=page.locator('label').filter({has:radio});
+  if(await label.count()) await label.click();
+  else await radio.check();
+  await checkToolbar(sw,count,style,ink);
+  assert.ok(await radio.isChecked());
+}
+async function checkDarkPage(page,style){
+  assert.equal(await page.inputValue(styleRadio+':checked'),style);
+  assert.equal(await page.getAttribute('#iconSample img','src'),icon(style,'black',48));
+  assert.equal(await page.getAttribute('link[rel=icon]','href'),icon(style,'white',32));
+  const brands=await page.locator('.brand img').evaluateAll(imgs=>imgs.map(i=>i.getAttribute('src')));
+  assert.ok(brands.length && brands.every(src=>src===icon(style,'white',64)));
+}
 // Use a child CDP session scoped to our extension's offscreen document. No
 // changes are made to the OS, the active Edge configuration, or its theme.
 async function emulatedMedia(ctx, offscreenURL) {
@@ -63,9 +86,8 @@ try {
   await status(page);
   assert.equal(await page.inputValue('#archiveTheme'),'auto');
   assert.equal(await page.inputValue('#toolbarTone'),'auto');
+  assert.equal(await page.inputValue(styleRadio+':checked'),'archive');
   const media=await emulatedMedia(ctx,new URL('offscreen.html',sw.url()).href);
-  await page.close();
-  assert.equal(ctx.pages().some(p=>p.url()===target),false);
   await sw.evaluate(()=>{
     const apply=chrome.action.setIcon.bind(chrome.action);
     self.themeLog=[];
@@ -73,12 +95,14 @@ try {
   });
   const initial=await sw.evaluate(async()=>(await chrome.runtime.sendMessage({type:'read-appearance'})).dark);
   assert.equal(typeof initial,'boolean');
+  await chooseStyle(page,sw,'book',initial?'white':'black');
+  await page.close();
+  assert.equal(ctx.pages().some(p=>p.url()===target),false);
   for (const dark of [!initial,initial,!initial]) {
     const start=Date.now(), count=await sw.evaluate(()=>self.themeLog.length);
     await media(dark?'dark':'light');
-    const paths=await until(()=>sw.evaluate(n=>self.themeLog[n],count),'setIcon');
     const ink=dark?'white':'black';
-    assert.deepEqual(paths,Object.fromEntries([16,20,24,32,40,48,64,128].map(s=>[s,'icons/toolbar/'+ink+'-'+s+'.png'])));
+    await checkToolbar(sw,count,'book',ink);
     console.log('PASS offscreen, archive tab closed:',dark?'dark':'light','=>',ink,'8 sizes',Date.now()-start,'ms');
   }
   const settings=await ctx.newPage();
@@ -91,6 +115,11 @@ try {
     return prefs.archiveTheme==='dark' && prefs.toolbarTone==='black' &&
       (await chrome.runtime.getContexts({contextTypes:['OFFSCREEN_DOCUMENT']})).length===0;
   }),'stored choices');
+  for(const style of ['hourglass','classic']){
+    await chooseStyle(settings,sw,style,'black');
+    await checkDarkPage(settings,style);
+  }
+  console.log('PASS shape-only changes refresh all toolbar sizes and preserve dark page branding.');
 } finally { await ctx.close() }
 ctx=await launch();
 try {
@@ -101,8 +130,9 @@ try {
     document.getElementById('iconSample').dataset.color==='black');
   assert.equal(await page.inputValue('#archiveTheme'),'dark');
   assert.equal(await page.inputValue('#toolbarTone'),'black');
+  await checkDarkPage(page,'classic');
   const sw=await worker(ctx);
   assert.equal(await sw.evaluate(async()=>(await chrome.runtime.getContexts({contextTypes:['OFFSCREEN_DOCUMENT']})).length),0);
   assert.ok(!existsSync(join(work,'archive')));
-  console.log('PASS full Edge restart, dark archive + black toolbar retained, no watcher, no archive, no helper.');
+  console.log('PASS full Edge restart, dark archive + black classic icon retained, no watcher, no archive, no helper.');
 } finally { await ctx.close() }

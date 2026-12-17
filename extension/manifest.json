@@ -2,7 +2,7 @@
   "manifest_version": 3,
   "name": "Edge 历史归档",
   "description": "自动在本机明文保存 Edge 浏览历史，支持精确、模糊和正则搜索。可选择归档目录保存副本，自动合并已有记录并去重。卸载前请先备份。",
-  "version": "1.3.3",
+  "version": "1.3.4",
   "key": "MIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEA1RLxjpLQb6crBxAVBa0oDwfa9UElP8PKg6UCjdc1bfvMWMUfn2sJn5BniENONW1/N2NIoLKvo3SHm0gTyCV5ZO4oYgxbKg2Q6azYxy1kV6Hn+y3xk9JuNUHLyOm2Y3faY824SsvSF0BW2HXjscCO1+WLHrKn+WwCwq/wYc+kL0Vc5FfvnZ71Cq0ZPi463eMMf9eEm+lZkEAMzRyTZjcv4EYXCUEMSWZfu1vnzDPmcpj7DlnB6FeGshgs7TZhxxmDqGlUukcpq9z491pgP89ev7ojAIpcvrGhfG8UEpPFGotJaf+9+1HjarJ8URc07UIqI4qpNYamIjZ+6/3WmfsQ0wIDAQAB",
   "permissions": ["history", "storage", "unlimitedStorage", "alarms", "offscreen"],
   "incognito": "not_allowed",

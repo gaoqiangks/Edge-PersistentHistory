@@ -9,6 +9,30 @@
   border-radius: 8px; background: #fff; border: 1px solid var(--control-border);
 }
 #iconSample[data-color="white"] { background: #242629 }
+#toolbarStyle { min-width: 0; margin: 16px 0 0; padding: 0; border: 0 }
+#toolbarStyle legend { padding: 0; font-weight: 600; margin-bottom: 7px }
+.style-options { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px }
+.style-options label {
+  position: relative; display: grid; justify-items: center; gap: 6px; cursor: pointer;
+  border: 1px solid var(--control-border); border-radius: 9px; margin: 0; padding: 11px 0 8px;
+  color: var(--muted); font-size: 13px; font-weight: 400;
+}
+.style-options label:hover { background: var(--hover) }
+.style-options input[type=radio] {
+  position: absolute; width: 14px; height: 14px; top: 6px; right: 6px;
+  padding: 0; cursor: pointer; box-shadow: none;
+}
+.style-options label:has(:checked) {
+  color: var(--accent); font-weight: 600; border-color: var(--accent);
+  box-shadow: inset 0 0 0 1px var(--accent); background: var(--tint);
+}
+.style-options label:has(:focus-visible) { outline: 2px solid var(--accent); outline-offset: 2px }
+@media (max-width: 440px) {
+  .style-options { grid-template-columns: 1fr 1fr }
+}
+@media (forced-colors: active) {
+  .style-options label:has(:checked) { border-color: Highlight }
+}
 #appearanceHint { margin-top: 7px }
 #appearance:has(#iconChoice[hidden]) .appearance-options { grid-template-columns: 1fr }
 @media (max-width: 510px) {

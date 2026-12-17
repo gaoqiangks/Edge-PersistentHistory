@@ -73,21 +73,39 @@ test('manifest identity, least privileges, no native Edge mutations or external 
   assert.deepEqual([...new Set(calls)].sort(),['getVisits','onVisited','search']);
   assert.doesNotMatch(src,/chrome\.(bookmarks|browsingData|runtime\.connectNative|scripting|cookies|management)|\bfetch\s*\(|XMLHttpRequest|\.innerHTML\s*=/);
 });
-test('theme follows the browser, with independent manual overrides and valid icon sizes',async()=>{
-  const {appearance, iconPath}=await import('../extension/theme.js');
+const styles=['archive','book','hourglass','classic'];
+test('theme follows the browser, independently of manual color and style choices',async()=>{
+  const {appearance, themeDefaults}=await import('../extension/theme.js');
+  assert.equal(themeDefaults.toolbarStyle,'archive');
+  assert.equal(appearance({},false).style,'archive');
+  assert.equal(appearance({toolbarStyle:'../other'},true).style,'archive');
   for(const dark of [true,false]) for(const theme of ['auto','light','dark','unknown']) {
     for(const tone of ['auto','black','white','unknown']) {
-      const actual=appearance({archiveTheme:theme,toolbarTone:tone},dark);
       const effective=['light','dark'].includes(theme)?theme:(dark?'dark':'light');
       const color=['black','white'].includes(tone)?tone:(effective==='light'?'black':'white');
-      assert.equal(actual.effective,effective);
-      assert.equal(actual.icon,color);
-      assert.equal(actual.watch,!['light','dark'].includes(theme)&&!['white','black'].includes(tone));
+      for(const style of styles){
+        const actual=appearance({archiveTheme:theme,toolbarTone:tone,toolbarStyle:style},dark);
+        assert.equal(actual.style,style);
+        assert.equal(actual.effective,effective);
+        assert.equal(actual.icon,color);
+        assert.equal(actual.watch,!['light','dark'].includes(theme)&&!['white','black'].includes(tone));
+      }
     }
   }
-  for(const n of [16,20,24,32,40,48,64,128]) for(const tone of ['white','black']) {
-    const png=readFileSync(new URL('../extension/'+iconPath(tone,n),import.meta.url));
-    assert.equal(png.readUInt32BE(16),n);
-    assert.equal(png.readUInt32BE(20),n);
+});
+test('each toolbar style has distinct black and white PNGs at every supported size',async()=>{
+  const {iconPath}=await import('../extension/theme.js');
+  for(const n of [16,20,24,32,40,48,64,128]){
+    const shapes=new Set();
+    for(const tone of ['white','black']) for(const style of styles){
+      const path=iconPath(tone,n,style);
+      if(style==='archive') assert.equal(iconPath(tone,n),path);
+      assert.equal(path,'icons/toolbar/'+(style==='archive'?'':style+'-')+tone+'-'+n+'.png');
+      const png=readFileSync(new URL('../extension/'+path,import.meta.url));
+      assert.equal(png.readUInt32BE(16),n);
+      assert.equal(png.readUInt32BE(20),n);
+      shapes.add(createHash('sha256').update(png).digest('hex'));
+    }
+    assert.equal(shapes.size,styles.length*2,n+'px');
   }
 });
