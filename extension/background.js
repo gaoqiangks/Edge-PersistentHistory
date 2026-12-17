@@ -1,7 +1,7 @@
 import './toolbar.js';
 import {allowUrl, normalizeSettings, newScan, record, splitWindow, selectBatch} from './records.js';
 import * as queue from './queue.js';
-import {append, stats, getMeta, setMeta} from './archive-db.js';
+import {append, deleteVisits, stats, getMeta, setMeta} from './archive-db.js';
 import {syncFolder} from './folder-sync.js';
 
 const page = chrome.runtime.getURL('history.html');
@@ -343,6 +343,7 @@ async function command(input) {
   });
   if (!(await state()).configured) throw new Error('归档正在初始化，请稍后重试。');
   switch (input.op) {
+    case 'deleteVisits': return exclusive(async () => ({ok:true, deleted:await deleteVisits(input.ids)}));
     case 'snoozeFolder': return exclusive(async () => {
       const s = await state();
       if (s.activeRoot && s.waiting) await update({folderSnoozeUntil:Date.now()+day});

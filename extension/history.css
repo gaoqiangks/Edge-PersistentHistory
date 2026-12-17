@@ -13,6 +13,8 @@
   --line: #e9eeee;
   --accent: #006f68;
   --deep: #005d57;
+  --danger: #b12c33;
+  --danger-hover: #ffe8e8;
   --tint: #e1f4f0;
   --soft: #f4f8f8;
   --rail: 246px;
@@ -37,6 +39,8 @@
   --line: #303d41;
   --accent: #63d7c6;
   --deep: #9cecdf;
+  --danger: #ffa4a4;
+  --danger-hover: #4c2b30;
   --tint: #193e3c;
   --soft: #293538;
 }
@@ -253,7 +257,7 @@ kbd { font: 13px/22px Consolas, monospace; text-align: center; flex: 0 0 24px; b
 #searchError { margin-top: 6px; color: #a0332c; font-size: 13px; overflow-wrap: anywhere; max-height: 5em; overflow: auto }
 .search-box:has([aria-invalid=true]) { border-color: #c55045; box-shadow: 0 0 0 3px #c5504510 }
 #search.pattern { font-family: Consolas, "Microsoft YaHei UI", monospace }
-#filters, #bulk { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; margin-top: 12px }
+#filters { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; margin-top: 12px }
 .chip {
   height: 30px; max-width: min(100%, 360px); font-size: 13px; color: var(--accent);
   border-radius: 16px; background: var(--tint); padding: 0 10px 0 12px;
@@ -272,10 +276,18 @@ kbd { font: 13px/22px Consolas, monospace; text-align: center; flex: 0 0 24px; b
 #folderIssue summary { cursor: pointer; color: var(--accent); width: fit-content }
 #folderIssue .code { margin-top: 4px; font-size: 12px }
 #bulk {
-  background: #e9f6f4; margin-top: 10px; padding: 6px 10px 6px 20px;
-  border-radius: 9px; color: var(--deep); font-size: 13px; column-gap: 12px;
+  display: flex; align-items: center; gap: 8px; height: 46px;
+  background: var(--soft); margin-top: 10px; padding: 6px 10px 6px 20px;
+  border-radius: 9px; color: var(--muted); font-size: 13px;
 }
-#selectedCount { margin-right: auto }
+#bulk.has-selection { background: var(--tint); color: var(--deep) }
+#bulk :is(input, button) { flex: none }
+#bulk :disabled { cursor: default; color: var(--muted) }
+#selectedCount {
+  min-width: 0; margin: 0 auto 0 4px; font-size: inherit; cursor: pointer;
+  white-space: nowrap; text-overflow: ellipsis; overflow: hidden; font-variant-numeric: tabular-nums;
+}
+#selectLoaded:disabled + label { cursor: default }
 
 /* 日期分组与记录 */
 .day-title { display: flex; align-items: baseline; gap: 10px; margin: 19px 0 11px; font-weight: 630; font-size: 17px }
@@ -334,6 +346,12 @@ a.record:hover .record-title { color: var(--accent); text-decoration: underline;
 }
 .menu button { display: flex; width: 100%; justify-content: flex-start; padding: 9px 12px; gap: 12px; font-size: 13px }
 .menu .icon { color: var(--muted) }
+.danger, .danger .icon { color: var(--danger) }
+button.danger:not(:disabled):hover { color: var(--danger); background: var(--danger-hover) }
+#deleteRecord { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; unicode-bidi: isolate }
+#deleteRecord[hidden] + #deleteNote { margin-top: 0 }
+#confirmDelete { background: #b12c33; color: white }
+#confirmDelete:not(:disabled):hover { background: #94252c }
 .tail { display: flex; justify-content: center; margin-top: 24px; color: var(--muted); font-size: 13px }
 #loading { display: inline-flex; gap: 10px; align-items: center }
 .empty {
@@ -488,7 +506,6 @@ footer button { min-width: 74px }
   border-color: #fa8f81; box-shadow: 0 0 0 3px #fa8f811c;
 }
 :where([data-theme=dark]) .clause b { border-color: #43736d }
-:where([data-theme=dark]) #bulk { background: var(--tint) }
 :where([data-theme=dark]) .entry:is(:hover, :focus-within) { background-color: #1e292c }
 :where([data-theme=dark]) .entry:has(input:checked) { background-color: #183432 }
 :where([data-theme=dark]) .entry time, :where([data-theme=dark]) .entry .square { color: var(--muted) }
@@ -562,9 +579,9 @@ footer button { min-width: 74px }
   .entry .monogram, .entry .device-label, kbd { display: none }
   .entry .record { grid-column: 2; grid-row: 1; gap: 0 }
   .record-url { font-size: 12px }
-  #bulk { padding: 4px 5px 4px 12px; gap: 3px }
-  #bulk .text-action { padding-inline: 4px }
-  #bulk .text-action, #selectedCount { font-size: 12px }
+  #bulk { height: 42px; padding: 4px 5px 4px 13px; gap: 3px; font-size: 12px }
+  #bulk .text-action { width: 34px; height: 34px; padding: 0 }
+  #bulk .text-action span { display: none }
   #setupForm { padding: 23px 20px 26px }
   .cover { padding: 18px 20px }
   .dates { grid-template-columns: 1fr }

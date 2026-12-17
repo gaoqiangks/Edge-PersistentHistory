@@ -47,6 +47,119 @@ async function checkVisitTimes(page,custom=false){
   }
   return visits.map(visit=>visit.iso);
 }
+async function verifyDelete(page) {
+  const entries=page.locator('.entry');
+  const waitForCount=n=>page.waitForFunction(n=>document.querySelectorAll('.entry').length===n &&
+    document.querySelector('#loading').hidden,n,{timeout:9000});
+  const firstY=()=>entries.first().evaluate(e=>e.getBoundingClientRect().top+scrollY);
+  const ids=()=>entries.evaluateAll(nodes=>nodes.map(e=>e.dataset.id));
+  const send=(op,fields={})=>page.evaluate(input=>chrome.runtime.sendMessage(input),{op,...fields});
+  const native=()=>page.evaluate(url=>chrome.history.getVisits({url}),base+'/alpha');
+  const before=await native();
+  await waitForCount(8);
+  for(const width of [360,1280]){
+    await page.setViewportSize({width,height:850});
+    await page.waitForSelector('#bulk:visible');
+    const y=await firstY();
+    assert.ok(await page.isDisabled('#deleteSelected'));
+    await entries.first().locator('input').check();
+    assert.equal(await firstY(),y);
+    assert.ok(await page.isEnabled('#deleteSelected'));
+    assert.ok(await page.locator('#bulk').evaluate(el=>el.scrollWidth<=el.clientWidth));
+    await page.click('#cancelSelection');
+    assert.equal(await firstY(),y);
+  }
+  console.log('PASS selection and cancellation at mobile and desktop widths do not shift the first row');
+
+  // Two visits to one URL have different IDs. The row menu must act on its
+  // own visit, even when other rows are selected.
+  const alpha=entries.filter({has:page.locator('a.record[href="'+base+'/alpha"]')});
+  assert.equal(await alpha.count(),2);
+  const remove=await alpha.first().getAttribute('data-id');
+  const original=await ids();
+  const other=entries.filter({has:page.locator('a.record[href="'+base+'/beta"]')});
+  await other.locator('input').check();
+  const second=await page.context().newPage();
+  await second.goto(page.url());
+  await second.locator('.entry[data-id="'+remove+'"] input').check();
+  await second.click('#saveSelected');
+  await second.waitForSelector('#download[open]');
+  await page.bringToFront();
+  await alpha.first().locator('button').click();
+  await page.click('#menu [data-action=delete]');
+  assert.equal(await page.isVisible('#deleteDialog'),false);
+  await waitForCount(7);
+  assert.deepEqual(await ids(),original.filter(id=>id!==remove));
+  assert.ok(await other.locator('input').isChecked());
+  await second.waitForSelector('#download[open]',{state:'hidden',timeout:7000});
+  await second.waitForSelector('.entry[data-id="'+remove+'"]',{state:'detached',timeout:7000});
+  await second.close();
+  assert.equal(await alpha.count(),1);
+  assert.equal((await send('deleteVisits',{ids:[remove]})).deleted,0);
+  assert.equal((await send('deleteVisits',{ids:['bad-id']})).ok,false);
+  assert.deepEqual(await native(),before);
+
+  await page.click('[data-mode=regex]');
+  await page.fill('#search','/live$');
+  await page.press('#search','Enter');
+  await waitForCount(2);
+  const selected=await ids();
+  await page.check('#selectLoaded');
+  await page.click('#deleteSelected');
+  await page.waitForSelector('#deleteDialog:visible');
+  assert.equal(await page.evaluate(()=>document.activeElement.id),'cancelDelete');
+  assert.match(await page.innerText('#deleteDialog'),/2 条.*[\s\S]*Edge/);
+  assert.equal((await send('status')).count,7);
+  await page.keyboard.press('Escape');
+  assert.deepEqual(await ids(),selected);
+  await page.click('#deleteSelected');
+  await page.click('#cancelDelete');
+  assert.deepEqual(await ids(),selected);
+  assert.equal(await page.locator('.entry input:checked').count(),2);
+  await page.click('#deleteSelected');
+  await page.click('#confirmDelete');
+  await waitForCount(0);
+  await page.waitForSelector('#empty:visible');
+  assert.equal(await page.inputValue('#search'),'/live$');
+  assert.equal((await send('status')).count,5);
+  await send('rescan');
+  const s=await until(async()=>{
+    const s=await send('status');
+    return !s.pending&&!s.scanning&&s;
+  },'rescan after delete');
+  assert.equal(s.count,5);
+  assert.equal(s.deletionVersion,2);
+  assert.deepEqual(await native(),before);
+  await page.reload();
+  await waitForCount(5);
+  assert.deepEqual(await ids(),original.filter(id=>id!==remove&&!selected.includes(id)));
+  const revisit=await page.context().newPage();
+  await revisit.goto(base+'/alpha');
+  await until(async()=> (await send('status')).count===6,'new visit to the same URL');
+  await revisit.close();
+  console.log('PASS menu and bulk deletion, cancel, re-scan suppression, same URL revisit, original history intact');
+  // Exercise multiple IDB request batches and the first delete after upgrading
+  // a multi-device archive whose stored summary has no per-device counts.
+  const migration=await page.evaluate(async()=>{
+    const db=await import('./archive-db.js');
+    const before=await db.stats();
+    const items=Array.from({length:211},(_,i)=>({time:i+1,url:'https://sample.test/'+i,
+      title:'Temporary sample',device:'测试设备'}));
+    await db.append(items);
+    const summary=await db.stats();
+    await db.setMeta('stats',summary);
+    const rows=await db.readChunk(null,300,0,300);
+    const ids=rows.map(row=>row.id);
+    const response=await chrome.runtime.sendMessage({op:'deleteVisits',ids:[...ids,ids[0]]});
+    const replayed=await db.append(items);
+    const after=await db.stats();
+    const invisible=(await db.getRows(ids)).every(r=>r===undefined);
+    return {response,replayed,invisible,restored:before.count===after.count &&
+      before.devices.join()===after.devices.join() && summary.devices.includes('测试设备')};
+  });
+  assert.deepEqual(migration,{response:{ok:true,deleted:211},replayed:0,invisible:true,restored:true});
+  console.log('PASS legacy multi-device summary, deletion across batches and deduplication');
+}
 let ctx;
 try{
   // Seed the new browser profile through ordinary navigation. Never use a normal profile.
@@ -140,6 +253,7 @@ try{
   await ctx.close();
   ctx=await launch();
   await worker(ctx);
+  ctx.on('weberror',e=>errors.push(e.error().message));
   const after=await ctx.newPage();
   await after.goto(pageURL);
   await after.waitForSelector('.entry');
@@ -147,6 +261,8 @@ try{
   assert.equal(await after.locator('html').getAttribute('data-theme'),'dark');
   assert.ok(!existsSync(join(work,'archive')));
   console.log('PASS persisted on disk across a full fresh Edge restart; no external installer or directory needed');
+  await verifyDelete(after);
+  assert.deepEqual(errors,[]);
   // Seed the legacy storage shape without starting a native helper. The next
   // startup must respect a deliberate pause and must not reuse the old path
   // as permission to write to an arbitrary local folder.

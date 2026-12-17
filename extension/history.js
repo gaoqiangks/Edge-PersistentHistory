@@ -179,7 +179,13 @@ async function refresh(force = false) {
   paintStatus(s);
   const changed = previous?.count !== s.count || previous?.scanning !== s.scanning ||
     previous?.connected !== s.connected || previous?.enabled !== s.enabled || viewDay !== dayKey(new Date());
-  if (force || wasHidden || !previous?.configured ||
+  const deleted = deletionPending || (previous?.connected && previous.deletionVersion !== s.deletionVersion);
+  deletionPending = false;
+  if (deleted) {
+    closeStaleActions();
+    if ($('sites').open) loadSites();
+    reload(true);
+  } else if (force || wasHidden || !previous?.configured ||
       (changed && !selected.size && !menuRow && scrollY < 60 && !busy && !searchTimer && !composing)) {
     reload();
   }
@@ -622,18 +628,22 @@ function showSitesSummary() {
   const scope = period === 'custom' ? dateRangeLabel() : $('pageTitle').textContent;
   $('sitesSummary').textContent = scope + ' · ' + ($('device').value || '全部设备') + '。按访问次数排序，点击网站查看记录。';
 }
-$('popular').onclick = () => act($('popular'), async () => {
+let sitesVersion = 0;
+$('popular').onclick = () => act($('popular'), loadSites);
+async function loadSites() {
+  const version = ++sitesVersion;
   closeNav();
   const {start, end, device} = filters();
   showSitesSummary();
   const list = $('sitesList');
   list.replaceChildren(el('p', '', '正在统计访问次数…'));
-  $('sites').showModal();
+  if (!$('sites').open) $('sites').showModal();
   try {
     const args = {};
     if (start !== undefined) Object.assign(args, {start, end});
     if (device) args.device = device;
     const {sites} = await send('top', args);
+    if (version !== sitesVersion) return;
     if (!sites.length) return list.replaceChildren(el('p', '', '当前日期和设备下没有可统计的网站。'));
     list.replaceChildren(...sites.map((site, i) => {
       const item = el('button', 'site');
@@ -655,9 +665,9 @@ $('popular').onclick = () => act($('popular'), async () => {
       return item;
     }));
   } catch (e) {
-    list.replaceChildren(el('p', '', e.message));
+    if (version === sitesVersion) list.replaceChildren(el('p', '', e.message));
   }
-});
+}
 function handleInput() {
   // Preserve the caret and leave IME composition undisturbed.
   if (!composing) {
@@ -734,6 +744,7 @@ function makeRow(r, date) {
   row.dataset.id = r.id;
   const check = el('input');
   check.type = 'checkbox';
+  check.checked = selected.has(r.id);
   check.setAttribute('aria-label', '选择 ' + (r.title || r.url).slice(0, 120));
   const time = el('time');
   paintVisitTime(time, date);
@@ -809,31 +820,41 @@ function emptyState(title, text, action, label) {
   $('emptyAction').onclick = action;
   $('empty').hidden = false;
 }
-function reload() {
-  if (composing) return;
+function reload(keepView = false) {
+  if (composing) {
+    if (keepView) clearRows();
+    return;
+  }
+  const replace = keepView && !searchTimer && rows.size > 0;
   clearTimeout(searchTimer);
   searchTimer = null;
   closeMenu();
-  window.scrollTo(0, 0);
+  if (!replace) window.scrollTo(0, 0);
   viewDay = dayKey(new Date());
   query = filters();
   searchError();
   showFilters();
   revision++;
+  // A deletion invalidates the cursor. Keep the old page in place but inert
+  // until the same depth of the filtered results can be swapped in at once.
+  if (localClient) $('bulk').inert = $('results').inert = replace;
+  if (!replace) clearRows();
+  $('end').hidden = $('empty').hidden = $('more').hidden = $('loading').hidden = true;
+  busy = false;
+  cursor = '';
+  if (status.connected) loadPage({replace});
+  else emptyState('无法读取归档', offlineMessage, () => refresh(true), '重试');
+}
+function clearRows() {
   rows.clear();
   selected.clear();
   $('results').replaceChildren();
   selectionState();
-  $('end').hidden = $('empty').hidden = $('more').hidden = $('loading').hidden = true;
-  busy = false;
-  cursor = '';
-  if (status.connected) loadPage();
-  else emptyState('无法读取归档', offlineMessage, () => refresh(true), '重试');
 }
-async function loadPage() {
+async function loadPage({replace = false} = {}) {
   if (busy || composing || searchTimer) return;
   const version = revision;
-  const firstPage = !cursor && !rows.size;
+  const firstPage = replace || (!cursor && !rows.size);
   let phase = 'done';
   busy = true;
   $('more').hidden = $('empty').hidden = true;
@@ -843,16 +864,28 @@ async function loadPage() {
   try {
     // A time-limited scan can yield an empty chunk with a continuation.
     // Only show an empty state after the native search has actually finished.
-    const target = rows.size + 80;
+    let remaining = replace ? Math.max(rows.size, 80) : 80;
+    const replacement = [];
     do {
-      const result = await send('search', {...query, highlight: hasQuery(), limit: target - rows.size, cursor});
+      const result = await send('search', {...query, highlight: hasQuery(), limit: Math.min(80, remaining), cursor});
       if (version !== revision) return;
       if (result.cursor && result.cursor === cursor) throw new Error('搜索进度没有更新，请重试。');
       setRefine(true);
-      if (result.rows.length) appendRows(result.rows);
+      if (replace) replacement.push(...result.rows);
+      else if (result.rows.length) appendRows(result.rows);
+      remaining -= result.rows.length;
       cursor = result.cursor || '';
-      if (!result.partial && result.rows.length) break;
-    } while (cursor && rows.size < target);
+      if (!replace && !result.partial && result.rows.length) break;
+    } while (cursor && remaining > 0);
+    if (replace) {
+      const top = scrollY;
+      const visible = new Set(replacement.map(r => r.id));
+      for (const id of selected) if (!visible.has(id)) selected.delete(id);
+      rows.clear();
+      $('results').replaceChildren();
+      appendRows(replacement);
+      window.scrollTo(0, top);
+    }
     if (!rows.size) {
       if (Object.keys(query).length) {
         emptyState('未找到匹配的记录', '请尝试其他关键词，或调整日期和设备筛选。', clearFilters, '清除筛选');
@@ -870,6 +903,7 @@ async function loadPage() {
     }
   } catch (e) {
     if (version !== revision) return;
+    if (replace) { cursor = ''; clearRows(); }
     phase = 'error';
     if (hasQuery() && isQueryError(e.message)) {
       searchError(e.message + (rows.size ? ' 下方仅显示部分结果。' : ''));
@@ -879,6 +913,7 @@ async function loadPage() {
   } finally {
     if (version === revision) {
       busy = false;
+      if (localClient) $('bulk').inert = $('results').inert = false;
       $('loading').hidden = true;
       if (firstPage) searchPhase(phase);
     }
@@ -891,10 +926,14 @@ new IntersectionObserver(entries => {
 
 // Selection and context actions
 function selectionState() {
-  $('bulk').hidden = !selected.size;
-  $('selectedCount').textContent = '已选 ' + countText(selected.size);
+  const any = selected.size > 0;
+  $('bulk').classList.toggle('has-selection', any);
+  $('selectedCount').textContent = any ? '已选 ' + countText(selected.size) : '全选已加载项';
+  $('selectLoaded').disabled = !rows.size;
   $('selectLoaded').checked = !!rows.size && selected.size === rows.size;
   $('selectLoaded').indeterminate = !!selected.size && selected.size < rows.size;
+  $('openSelected').disabled = $('saveSelected').disabled = $('deleteSelected').disabled =
+    $('cancelSelection').disabled = !any;
 }
 function selectAll(checked) {
   selected.clear();
@@ -921,7 +960,7 @@ $('openSelected').onclick = () => act($('openSelected'), async () => {
     try { await chrome.tabs.create({url, active: false}); } catch { skipped++; }
   }
   notify(skipped ? '有 ' + countText(skipped) + '链接无法直接打开。' : '已在新标签页打开所选网页。');
-});
+}).finally(selectionState);
 let menuRow, menuAnchor;
 function closeMenu(returnFocus = false) {
   $('menu').hidden = true;
@@ -957,11 +996,14 @@ $('results').oncontextmenu = event => {
   if (entry && !event.shiftKey) { event.preventDefault(); openMenu(entry, event.clientX, event.clientY); }
 };
 $('menu').onclick = event => {
-  const action = event.target.closest('button')?.dataset.action;
-  if (!action) return;
+  const button = event.target.closest('button');
+  const action = button?.dataset.action;
+  if (!action || !menuRow) return;
   const r = menuRow;
   closeMenu(true);
   if (action === 'copy') return copy(r.url);
+  // A menu command always targets just this visit, regardless of other checks.
+  if (action === 'delete') return act(button, () => removeFromArchive([r.id]));
   exact = {[action]: r[action]};
   period = 'all';
   $('device').value = '';
@@ -972,6 +1014,67 @@ document.addEventListener('pointerdown', event => {
   if (menuRow && !$('menu').contains(event.target) && !menuAnchor.contains(event.target)) closeMenu();
 });
 window.addEventListener('scroll', () => { if (menuRow) closeMenu(); }, {passive: true});
+
+// Only the extension has a writable archive. Never send visit IDs or titles
+// to another page. Each page reconciles its own selection against fresh rows.
+let deletionPending = false, deleteIds = null;
+const deletionChannel = localClient ? new BroadcastChannel('archive-deletions') : null;
+if (localClient) {
+  $('deleteSelected').hidden = $('menu').querySelector('[data-action=delete]').hidden = false;
+  deletionChannel.onmessage = () => {
+    closeStaleActions();
+    refresh();
+  };
+}
+function closeStaleActions() {
+  closeMenu();
+  if ($('download').open) {
+    exportJob = null;
+    $('download').close();
+    notify('归档已更新，请重新选择要导出的记录。');
+  }
+  if ($('deleteDialog').open && !$('confirmDelete').disabled) {
+    $('deleteDialog').close();
+    notify('归档已更新，请重新确认要删除的记录。');
+  }
+}
+async function removeFromArchive(ids, dialog) {
+  if (!localClient || !ids.length) return;
+  const {deleted} = await send('deleteVisits', {ids});
+  dialog?.close();
+  deletionPending = true;
+  if (deleted) deletionChannel.postMessage('refresh');
+  await refresh();
+  notify(deleted ? '已从本机归档删除 ' + countText(deleted) + '记录。' : '所选记录已不在本机归档中。');
+}
+$('deleteSelected').onclick = () => {
+  const ids = [...selected];
+  if (!localClient || !ids.length || ids.some(id => !rows.has(id))) return;
+  deleteIds = ids;
+  $('deleteTitle').textContent = '从本机归档删除 ' + countText(ids.length) + '记录？';
+  const record = $('deleteRecord');
+  const single = ids.length === 1 ? rows.get(ids[0]) : null;
+  record.hidden = !single;
+  record.textContent = single ? visitLabel(new Date(single.time)) + ' · ' + (single.title || single.url) : '';
+  $('deleteDialog').showModal();
+};
+$('deleteDialog').onclose = () => {
+  if ($('deleteDialog').open) return;
+  deleteIds = null;
+  $('deleteRecord').textContent = '';
+};
+$('deleteDialog').oncancel = event => {
+  if ($('confirmDelete').disabled) event.preventDefault();
+};
+$('confirmDelete').onclick = () => act($('confirmDelete'), async () => {
+  if (!deleteIds || !$('deleteDialog').open) return;
+  $('cancelDelete').disabled = true;
+  try {
+    await removeFromArchive(deleteIds, $('deleteDialog'));
+  } finally {
+    $('cancelDelete').disabled = false;
+  }
+});
 
 
 // CSV uses UTF-8 with BOM. Escape quotes and neutralize spreadsheet formulas.
@@ -991,7 +1094,7 @@ let exportJob;
 function requestExport(selection) {
   if (!selection && searchTimer) reload();
   const picked = selection ? [...rows.values()].filter(r => selected.has(r.id)) : null;
-  exportJob = {picked, filters: {...query}};
+  exportJob = {picked, filters: {...query}, deletionVersion: status.deletionVersion};
   $('exportSummary').textContent = picked ? '导出选中的 ' + countText(picked.length) + '记录。' :
     Object.keys(exportJob.filters).length ? '导出符合当前筛选条件的全部记录，包括尚未加载的结果。' : '导出本机索引中的全部归档记录。';
   $('confirmExport').disabled = false;
@@ -1000,7 +1103,7 @@ function requestExport(selection) {
 }
 $('export').onclick = () => requestExport(false);
 $('saveSelected').onclick = () => requestExport(true);
-$('download').onclose = () => { exportJob = null; };
+$('download').onclose = () => { if (!$('download').open) exportJob = null; };
 $('confirmExport').onclick = async () => {
   const job = exportJob;
   const button = $('confirmExport');
@@ -1021,6 +1124,15 @@ $('confirmExport').onclick = async () => {
       next = result.cursor;
     } while (next);
     if (!total) throw new Error('当前没有可导出的记录。');
+    // A background tab may not yet have received the deletion notification.
+    if (localClient) {
+      const current = await send('status');
+      if (!$('download').open || exportJob !== job) return;
+      if (job.deletionVersion !== current.deletionVersion) {
+        closeStaleActions();
+        return refresh();
+      }
+    }
     const url = URL.createObjectURL(new Blob(parts, {type: 'text/csv;charset=utf-8'}));
     const link = el('a');
     link.download = 'Edge历史归档-' + dayKey(new Date()) + '.csv';

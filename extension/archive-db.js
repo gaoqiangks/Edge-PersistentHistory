@@ -41,8 +41,20 @@ export const setMeta = (key, value) => transaction('meta','readwrite', tx => {
   if (value == null) meta.delete(key);
   else meta.put(value, key);
 });
-const empty = () => ({count:0, revision:0, devices:[], lastWrite:0});
-export const stats = async () => (await getMeta('stats')) || empty();
+function summaryState(saved) {
+  const state = saved || {count:0, revision:0, devices:[], lastWrite:0};
+  state.deletionVersion ??= 0;
+  // Existing archives have device names but no per-device counts. A single
+  // device needs no migration. Defer any larger recount until the first delete.
+  if (!state.deviceCounts && state.devices.length <= 1) {
+    state.deviceCounts = new Map(state.devices.map(name => [name, state.count]));
+  }
+  return state;
+}
+export async function stats() {
+  const {deviceCounts, ...summary} = summaryState(await getMeta('stats'));
+  return summary;
+}
 
 async function normalize(row) {
   const time = Math.trunc(row.time);
@@ -74,7 +86,7 @@ export async function append(rows, {sequences} = {}) {
     // Schedule all lookups together, then commit the summary and new rows atomically.
     const lookups = batch.map(row => byId.getKey(row.id));
     lookups.at(-1).onsuccess = () => {
-      const state = summary.result || empty();
+      const state = summaryState(summary.result);
       const pending = new Map(), devices = new Set(state.devices);
       for (let i = 0; i < batch.length; i++) {
         const row = batch[i];
@@ -84,6 +96,7 @@ export async function append(rows, {sequences} = {}) {
           pending.set(row.id, seq);
           visits.add({...row, seq});
           devices.add(row.device);
+          if (state.deviceCounts) state.deviceCounts.set(row.device, (state.deviceCounts.get(row.device) || 0) + 1);
           n++;
         }
         numbers.push(seq);
@@ -96,6 +109,68 @@ export async function append(rows, {sequences} = {}) {
   return added;
 }
 
+// Only older multi-device archives need this one-time pass. Continue in the
+// same transaction, after all replacements, without loading the entire index.
+function recountDevices(visits, counts, done, after = 0) {
+  const req = visits.getAll(IDBKeyRange.lowerBound(after,true), 1000);
+  req.onsuccess = () => {
+    for (const row of req.result) {
+      if (row.time) counts.set(row.device, (counts.get(row.device) || 0) + 1);
+    }
+    if (req.result.length < 1000) done();
+    else recountDevices(visits, counts, done, req.result.at(-1).seq);
+  };
+}
+
+export async function deleteVisits(ids) {
+  if (!Array.isArray(ids) || ids.some(id => typeof id !== 'string' || !/^[a-f0-9]{64}$/.test(id))) {
+    throw new Error('所选记录的标识无效，请刷新后重试。');
+  }
+  const keys = [...new Set(ids)];
+  if (!keys.length) return 0;
+  return transaction(['meta','visits'],'readwrite',tx => {
+    const visits = tx.objectStore('visits'), meta = tx.objectStore('meta');
+    const byId = visits.index('id'), summary = meta.get('stats');
+    let deleted = 0;
+    summary.onsuccess = () => {
+      const state = summaryState(summary.result);
+      const save = () => {
+        state.devices = state.devices.filter(name => state.deviceCounts.has(name));
+        state.count -= deleted;
+        state.deletionVersion++;
+        state.lastWrite = Date.now();
+        meta.put(state,'stats');
+      };
+      function removeBatch(offset) {
+        const batch = keys.slice(offset,offset+200).map(id => byId.get(id));
+        batch.at(-1).onsuccess = () => {
+          for (const req of batch) {
+            const row = req.result;
+            if (!row?.time) continue;
+            // Keep the deduplication key and stable file cursor only. Omitting
+            // reverseTime removes the visit from the date index immediately.
+            visits.put({seq:row.seq, id:row.id});
+            deleted++;
+            const counts = state.deviceCounts;
+            if (counts) {
+              const n = counts.get(row.device) - 1;
+              if (n) counts.set(row.device,n);
+              else counts.delete(row.device);
+            }
+          }
+          if (offset+batch.length < keys.length) return removeBatch(offset+batch.length);
+          if (!deleted) return;
+          if (state.deviceCounts) return save();
+          state.deviceCounts = new Map();
+          recountDevices(visits, state.deviceCounts, save);
+        };
+      }
+      removeBatch(0);
+    };
+    return () => deleted;
+  });
+}
+
 export function readChunk(after = null, limit = 2000, from = 0, to = Number.MAX_SAFE_INTEGER) {
   if (to <= from || (after && after.time < from)) return Promise.resolve([]);
   const lower = after && after.time < to ? [-after.time, after.id] : [-to, []];
@@ -105,6 +180,8 @@ export function readChunk(after = null, limit = 2000, from = 0, to = Number.MAX_
     return () => req.result;
   });
 }
+// Physical pages for folder-sync only. The cursor must advance over deleted
+// visits even when an entire page (or the tail of the archive) was removed.
 export const readSince = (seq=0, limit=2000) => transaction('visits','readonly',tx => {
   const req = tx.objectStore('visits').getAll(IDBKeyRange.lowerBound(seq,true),limit);
   return () => req.result;
@@ -113,5 +190,5 @@ export const getRows = ids => transaction('visits','readonly',tx => {
   const visits = tx.objectStore('visits');
   const index = typeof ids[0] === 'number' ? visits : visits.index('id');
   const requests = ids.map(id => index.get(id));
-  return () => requests.map(req => req.result);
+  return () => requests.map(req => req.result?.time ? req.result : undefined);
 });

@@ -28,6 +28,7 @@
       <symbol id="i-range" viewBox="0 0 24 24"><path d="M7 3v4m10-4v4M3 10h18m-10 11H5a2 2 0 0 1-2-2V7a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2v4"/><circle cx="17.5" cy="17.5" r="4.5"/><path d="M17.5 15v2.5l1.5 1"/></symbol>
       <symbol id="i-settings" viewBox="0 0 24 24"><path d="m10 2-.5 2.3-2.7 1.5-2.2-.6-2 3.6 1.8 1.7v3l-1.8 1.7 2 3.6 2.2-.6 2.7 1.5.5 2.3h4l.5-2.3 2.7-1.5 2.2.6 2-3.6-1.8-1.7v-3l1.8-1.7-2-3.6-2.2.6-2.7-1.5L14 2Z"/><circle cx="12" cy="12" r="3.5"/></symbol>
       <symbol id="i-export" viewBox="0 0 24 24"><path d="M12 3v12m-5-5 5 5 5-5M3.5 15v4a2 2 0 0 0 2 2h13a2 2 0 0 0 2-2v-4"/></symbol>
+      <symbol id="i-trash" viewBox="0 0 24 24"><path d="M3 6h18m-16 0 1 14a1 1 0 0 0 1 1h10a1 1 0 0 0 1-1l1-14M9 6V3h6v3m-5 4v7m4-7v7"/></symbol>
       <symbol id="i-close" viewBox="0 0 24 24"><path d="m6 6 12 12M18 6 6 18"/></symbol>
       <symbol id="i-right" viewBox="0 0 24 24"><path d="m9 6 6 6-6 6"/></symbol>
       <symbol id="i-next" viewBox="0 0 24 24"><path d="M3 12h18m-7-7 7 7-7 7"/></symbol>
@@ -176,12 +177,13 @@
               <button id="reconnect" class="text-action">重试</button>
             </div>
           </div>
-          <div id="bulk" hidden>
-            <input type="checkbox" id="selectLoaded" title="全选已加载的记录" aria-label="全选已加载的记录">
-            <strong id="selectedCount"></strong>
-            <button class="text-action" id="openSelected">打开选中</button>
-            <button class="text-action" id="saveSelected">导出选中</button>
-            <button class="square" id="cancelSelection" aria-label="取消选择" title="取消选择"><svg class="icon"><use href="#i-close"/></svg></button>
+          <div id="bulk" role="group" aria-label="批量操作">
+            <input type="checkbox" id="selectLoaded" title="全选已加载的记录" aria-label="全选已加载的记录" disabled>
+            <label id="selectedCount" for="selectLoaded" aria-live="polite">全选已加载项</label>
+            <button class="text-action" id="openSelected" aria-label="打开选中" title="打开选中" disabled><svg class="icon" aria-hidden="true"><use href="#i-open"/></svg><span>打开选中</span></button>
+            <button class="text-action" id="saveSelected" aria-label="导出选中" title="导出选中" disabled><svg class="icon" aria-hidden="true"><use href="#i-export"/></svg><span>导出选中</span></button>
+            <button class="text-action danger" id="deleteSelected" aria-label="删除选中" title="删除选中" aria-haspopup="dialog" disabled hidden><svg class="icon" aria-hidden="true"><use href="#i-trash"/></svg><span>删除选中</span></button>
+            <button class="square" id="cancelSelection" aria-label="取消选择" title="取消选择" disabled><svg class="icon"><use href="#i-close"/></svg></button>
           </div>
         </div>
         <section id="intro" aria-label="自动归档说明" hidden>
@@ -215,7 +217,19 @@
     <button data-action="domain"><svg class="icon"><use href="#i-globe"/></svg>查看同一网站</button>
     <button data-action="url"><svg class="icon"><use href="#i-history"/></svg>查看历次访问</button>
     <button data-action="copy"><svg class="icon"><use href="#i-copy"/></svg>复制链接</button>
+    <button class="danger" data-action="delete" title="立即从本机归档删除此条记录，不影响 Edge 历史" hidden><svg class="icon" aria-hidden="true"><use href="#i-trash"/></svg>删除此条记录</button>
   </div>
+  <dialog id="deleteDialog" aria-labelledby="deleteTitle" aria-describedby="deleteRecord deleteNote">
+    <div class="dialog-head"><h2 id="deleteTitle"></h2></div>
+    <div class="dialog-body">
+      <p id="deleteRecord" hidden></p>
+      <p class="hint" id="deleteNote">仅从本机归档删除，保留 Edge 原始历史记录、归档目录中的文件和已有备份。删除后，同一次访问不会自动补录。</p>
+    </div>
+    <footer>
+      <button class="secondary" id="cancelDelete" data-close autofocus>取消</button>
+      <button class="primary" id="confirmDelete"><svg class="icon" aria-hidden="true"><use href="#i-trash"/></svg>确认删除</button>
+    </footer>
+  </dialog>
   <dialog id="syntax" aria-labelledby="syntaxTitle">
     <div class="dialog-head"><h2 id="syntaxTitle">搜索语法</h2><button class="square" data-close aria-label="关闭"><svg class="icon"><use href="#i-close"/></svg></button></div>
     <div class="dialog-body">

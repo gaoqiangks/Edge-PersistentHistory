@@ -205,13 +205,16 @@ async function snapshot(handle, revision, deviceName, result) {
   const path=['backups',new Date().toISOString().replace(/[:.]/g,'-') + '-' + token()];
   let dir;
   while (seq < revision) {
-    const rows=(await readSince(seq,1000)).filter(r=>r.seq<=revision);
-    if (!rows.length) throw new Error('读取本机归档时中断，备份未完成。');
+    const batch=(await readSince(seq,1000)).filter(r=>r.seq<=revision);
+    if (!batch.length) throw new Error('读取本机归档时中断，备份未完成。');
+    const start=seq;
+    seq=batch.at(-1).seq;
+    const rows=batch.filter(row=>row.time);
+    if (!rows.length) continue;
     dir ??= await directory(handle,path,true);
     const data=rows.map(row=>serialize(row,deviceName)).join('');
-    await writeNew(dir,'visits-'+String(seq).padStart(10,'0')+'.jsonl',data);
+    await writeNew(dir,'visits-'+String(start).padStart(10,'0')+'.jsonl',data);
     result.written += rows.length;
-    seq=rows.at(-1).seq;
   }
   if (!dir) throw new Error('还没有可备份的归档。');
   await writeNew(dir,'COMPLETE.txt','Edge 历史归档\n'+result.written+' 条\n');
@@ -265,6 +268,7 @@ async function synchronize({handle,profile,deviceName,full=false,backup=false}) 
     if (!batch.length) break;
     const groups=new Map();
     for (const row of batch) {
+      if (!row.time) continue; // Local deletion markers never leave this profile.
       const offset=row.seq-start;
       if (present[Math.floor(offset/8)] & (1 << (offset%8))) continue;
       const day=dayOf(row.time);

@@ -63,7 +63,7 @@ const append=async(rows,{sequences}={})=>{
 };
 globalThis.folderTest={
   append, readSince:async(seq,n)=>db.slice(seq,seq+n),
-  stats:async()=>({revision:db.length,count:db.length}),
+  stats:async()=>({revision:db.length,count:db.filter(row=>row.time).length}),
   getMeta:async key=>meta.get(key),
   setMeta:async(key,value)=>meta.set(key,{...structuredClone({...value,handle:null}),handle:value.handle})
 };
@@ -84,6 +84,34 @@ test('empty archive creates nothing, and full backup needs data',async()=>{
   assert.deepEqual(await sync(),{written:0,imported:0,skipped:0,more:false});
   await assert.rejects(sync({backup:true}),/还没有/);
   assert.equal(root.files.size,0);
+});
+
+test('local deletion markers advance folder cursors but never enter files or backups',async()=>{
+  const [root,sync]=setup();
+  // Entire first and last batches contain only markers, with one visit between them.
+  db=Array.from({length:4100},(_,i)=>({seq:i+1,id:(i+1).toString(16).padStart(64,'0')}));
+  const marker=db[2030];
+  db[2030]={...sample(7),seq:marker.seq};
+  assert.deepEqual(await sync(),{written:1,imported:0,skipped:0,more:false});
+  assert.equal(meta.get('folder-sync-v1').seq,db.length);
+  assert.equal((await sync({backup:true})).written,1);
+  const original=root.list();
+  assert.equal(original.size,3);
+  for (const [path,file] of original) {
+    const text=await file.text();
+    if (path.endsWith('.jsonl')) assert.equal(JSON.parse(text).url,sample(7).url);
+    else assert.match(text,/\n1 条\n/);
+  }
+  db[2030]=marker;
+  await assert.rejects(sync({backup:true}),/还没有/);
+  assert.equal((await sync({full:true})).written,0);
+  for (const [path,file] of original) assert.equal(root.list().get(path),file);
+  const other=new Dir();
+  assert.deepEqual(await sync({handle:other}),{written:0,imported:0,skipped:0,more:false});
+  assert.equal(other.files.size,0);
+  await append([sample(8)]);
+  assert.equal((await sync({handle:other})).written,1);
+  assert.equal((await sync({handle:other})).written,0);
 });
 
 test('legacy JSONL and ISO import, strict row schema, no rewriting, immutable day shards',async()=>{

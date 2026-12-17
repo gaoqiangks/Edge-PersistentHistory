@@ -310,8 +310,7 @@ function cachedReader(db) {
   };
 }
 
-async function top(db, f, readPage) {
-  const {revision} = await db.stats();
+async function top(revision, f, readPage) {
   const counts = new Map();
   const view = {f,revision,after:null,scanned:0};
   for (;;) {
@@ -395,7 +394,7 @@ function finalize(view) {
 }
 
 export function createQuery(db) {
-  const readPage = cachedReader(db);
+  let readPage = cachedReader(db), deletionVersion = 0;
   // A tab can have its own scroll cursor and a concurrent CSV cursor. Each
   // points to an immutable ordering after ranking, never a shared read head.
   const recent = new Map();
@@ -405,9 +404,20 @@ export function createQuery(db) {
     recent.set(view.token,view);
     if (recent.size > 4) recent.delete(recent.keys().next().value);
   }
-  async function search(input) {
+  async function snapshot() {
+    const state = await db.stats();
+    // Appends keep old cursors valid. A deletion invalidates cached visit
+    // bodies, ranking keys, site counts and any unfinished CSV pagination.
+    if ((state.deletionVersion ?? 0) !== deletionVersion) {
+      deletionVersion = state.deletionVersion ?? 0;
+      recent.clear();
+      readPage = cachedReader(db);
+    }
+    return state;
+  }
+  async function search(input, revision) {
     const f = filters(input);
-    if (input.op === 'top') return top(db,f,readPage);
+    if (input.op === 'top') return top(revision,f,readPage);
     if (input.op !== 'search') throw Error('不支持的查询。');
     const parts = criteria(input), key = JSON.stringify([f,parts]);
     const limit = Math.max(1,Math.min(200,Math.trunc(input.limit ?? 50) || 1));
@@ -423,7 +433,6 @@ export function createQuery(db) {
         if (!view.order || offset >= view.order.length || !offset) throw expired();
       } else if (view.order || Number(position) !== view.scanned) throw expired();
     } else {
-      const {revision} = await db.stats();
       view = [...recent.values()].find(v=>v.order && v.key === key && v.revision === revision);
       view ??= makeView(key,revision,f,parts);
     }
@@ -451,7 +460,13 @@ export function createQuery(db) {
   // The queue also protects mutable regex indices and DP scratch space.
   let pending = Promise.resolve();
   return input => {
-    const result = pending.then(()=>search(input));
+    const result = pending.then(async () => {
+      const start = await snapshot();
+      const page = await search(input, start.revision);
+      // A different tab can delete a visit while this worker is scanning.
+      if ((await snapshot()).deletionVersion !== start.deletionVersion) throw expired();
+      return page;
+    });
     pending = result.then(()=>{},()=>{});
     return result;
   };

@@ -165,6 +165,35 @@ test('one in-memory cache serves different queries and invalidates when the arch
   assert.deepEqual(await ids({mode:'fuzzy',q:'ndl'}),[2,1]);
 });
 
+test('deletions expire cached visits, rankings, site counts and existing cursors without new inserts',async()=>{
+  const rows=[row(1,'Notes','https://old.test/x'),row(2,'Notes','https://keep.test/y')];
+  const {db,run,search,ids}=store(rows);
+  let deletionVersion=0;
+  db.stats=async()=>({revision:2,deletionVersion});
+  const fuzzy={mode:'fuzzy',q:'Notes',limit:1}, list={limit:1};
+  const first=await search(list), ranked=await search(fuzzy);
+  assert.ok(first.cursor && ranked.cursor);
+  assert.equal((await run({op:'top'})).sites.length,2);
+  rows[0]={seq:1,id:rows[0].id};
+  deletionVersion++;
+  await assert.rejects(search(fuzzy,ranked.cursor),/过期/);
+  await assert.rejects(search(list,first.cursor),/过期/);
+  assert.deepEqual(await ids(fuzzy),[2]);
+  assert.deepEqual(await ids({limit:200}),[2]);
+  assert.deepEqual((await run({op:'top'})).sites.map(s=>s.domain),['keep.test']);
+});
+
+test('a deletion committed during a scan never returns a stale page',async()=>{
+  const {db,ids}=fixture();
+  let deletionVersion=0;
+  db.stats=async()=>({revision:7,deletionVersion});
+  const read=db.readChunk;
+  db.readChunk=async(...args)=>{deletionVersion++;return read(...args)};
+  await assert.rejects(ids({}),/过期/);
+  db.readChunk=read;
+  assert.deepEqual(await ids({mode:'exact',q:'Curvature Primer'}),[4]);
+});
+
 test('site counts, date range and top 30 omitting hostless visits',async()=>{
   const rows=Array.from({length:37},(_,i)=>row(i+1,'Notes','https://website'+i+'.test/book'));
   rows.push(row(38,'readme','file:///D:/test'),row(39,'Intro','https://website1.test/intro',1,'笔记本'));

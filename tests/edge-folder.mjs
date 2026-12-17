@@ -45,7 +45,7 @@ async function listing(){
           const file=await entry.getFile(), text=await file.text();
           const lines=text.trim().split(/\r?\n/).filter(Boolean);
           const visits=child.endsWith('.jsonl')?lines.map(s=>JSON.parse(s)).filter(row=>row.url.startsWith('https://folder-test.example.test/')):[];
-          files.push({name:prefix+child,size:file.size,stamp:file.lastModified,urls:visits.map(row=>row.url)});
+          files.push({name:prefix+child,size:file.size,stamp:file.lastModified,text,urls:visits.map(row=>row.url)});
         }
       }
     }
@@ -233,6 +233,66 @@ try {
   assert.equal((await cmd('backup')).ok,false);
   assert.deepEqual(await listing(),recovered);
   console.log('PASS independent backup and completion marker, disconnect clears handles, archive and files retained.');
+
+  // Rebind after disconnect so the imported legacy visit is deleted while mirroring is enabled.
+  const bind=async name=>{
+    assert.ok(await page.evaluate(async name=>{
+      const root=await navigator.storage.getDirectory();
+      window.showDirectoryPicker=()=>root.getDirectoryHandle(name);
+      return (await import('./browser-client.js')).selectDirectory();
+    },name));
+    return ready(name);
+  };
+  const visits=()=>page.evaluate(async()=> (await import('./archive-db.js')).readChunk());
+  const original=await bind(folder);
+  const row=(await visits()).find(r=>r.url===target+'3');
+  assert.ok(row);
+  const kept=[1,2,4].map(n=>target+n);
+  const checkDeleted=async status=>{
+    assert.equal(status.count,kept.length);
+    assert.ok(status.deletionVersion>(original.deletionVersion??0));
+    assert.deepEqual((await visits()).map(r=>r.url).sort(),kept);
+  };
+  assert.deepEqual(await cmd('deleteVisits',{ids:[row.id]}),{ok:true,deleted:1});
+  await checkDeleted(await ready(folder));
+  // Replay the same URL and millisecond with a different Edge visit ID in this worker only.
+  await sw.evaluate(({url,time})=>{
+    chrome.history.search=async ({startTime})=>startTime===0?[{url,title:'补录测试'}]:[];
+    chrome.history.getVisits=async item=>{
+      self.replayed=item.url===url;
+      return [{visitId:'replayed',visitTime:time,isLocal:true,transition:'typed'}];
+    };
+  },row);
+  assert.equal((await cmd('rescan')).ok,true);
+  await checkDeleted(await ready(folder));
+  assert.equal(await sw.evaluate(()=>self.replayed),true);
+  assert.deepEqual(await listing(),recovered);
+  await ctx.close();
+  await open(false);
+  await checkDeleted(await ready(folder));
+  assert.equal((await cmd('backup')).ok,true);
+  const snapshots=await listing();
+  const fresh=snapshots.filter(f=>!recovered.some(old=>old.name===f.name));
+  assert.ok(fresh.every(f=>f.name.startsWith('backups/')));
+  assert.equal(fresh.filter(f=>f.name.endsWith('/COMPLETE.txt')).length,1);
+  assert.deepEqual(fresh.flatMap(f=>f.urls).sort(),kept);
+  assert.deepEqual(snapshots.filter(f=>!fresh.includes(f)),recovered);
+
+  // Restore a copy, since binding a snapshot can also mirror newer visits into that directory.
+  const saved=files.find(f=>f.name.startsWith('backups/')&&f.urls.includes(row.url));
+  assert.ok(saved);
+  const restore='OPFS-restore';
+  await page.evaluate(async ({restore,text})=>{
+    const dir=await (await navigator.storage.getDirectory()).getDirectoryHandle(restore,{create:true});
+    const file=await dir.getFileHandle('visits.jsonl',{create:true});
+    const writer=await file.createWritable();
+    await writer.write(text);
+    await writer.close();
+  },{restore,text:saved.text});
+  await checkDeleted(await bind(restore));
+  await checkDeleted(await bind(folder)); // Forces a fresh scan of old.jsonl without cached file stamps.
+  assert.deepEqual(await listing(),snapshots);
+  console.log('PASS deleted visit stays absent after full rescan, restart, backup restore and fresh folder merge.');
 } finally {
   await ctx?.close();
 }
