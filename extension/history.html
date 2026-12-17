@@ -171,7 +171,10 @@
           </div>
           <div class="notice" id="warning" hidden role="alert">
             <span id="warningText"></span>
-            <button id="reconnect" class="text-action">重试</button>
+            <div class="warning-actions">
+              <button id="snoozeFolder" class="text-action" hidden>24 小时后提醒</button>
+              <button id="reconnect" class="text-action">重试</button>
+            </div>
           </div>
           <div id="bulk" hidden>
             <input type="checkbox" id="selectLoaded" title="全选已加载的记录" aria-label="全选已加载的记录">
@@ -331,6 +334,10 @@
         <div class="line"><h3>归档目录（可选）</h3><button class="text-action" type="button" id="folder">选择归档目录</button></div>
         <p id="root" class="code"></p>
         <p class="hint" id="syncNote"></p>
+        <details id="folderIssue" class="hint" hidden>
+          <summary>上次目录错误</summary>
+          <p id="folderIssueText" class="code"></p>
+        </details>
         <div class="intro-actions" id="folderActions" hidden>
           <button id="allowFolder" type="button" class="text-action" hidden>重新授权</button>
           <button id="syncFolder" type="button" class="text-action">立即合并</button>

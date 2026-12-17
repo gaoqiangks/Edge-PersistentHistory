@@ -90,20 +90,25 @@ function showSetup(s) {
 function stateTitle(s) {
   if (!s.connected) return '本机归档不可用';
   if (!s.enabled) return '归档已暂停';
+  if (s.waiting) return '归档目录待授权';
   if (s.warning) return '归档需要检查';
   if (s.scanning) return '正在检查补录';
   return '自动归档已开启';
 }
 function paintStatus(s) {
   $('stateName').textContent = stateTitle(s);
-  $('stateDot').dataset.state = s.warning || !s.connected ? 'warn' : !s.enabled ? 'pause' : s.scanning ? 'busy' : 'ok';
+  $('stateDot').dataset.state = s.warning || !s.connected || (s.waiting && s.enabled) ? 'warn' : !s.enabled ? 'pause' : s.scanning ? 'busy' : 'ok';
   $('stateTotal').textContent = s.connected ? '本机索引共 ' + countText(s.count) : '点此查看归档设置';
-  $('stateInfo').textContent = !s.connected ? '暂时无法读取归档' : s.scanning
+  $('stateInfo').textContent = !s.connected ? '暂时无法读取归档' : s.waiting && s.enabled ? '本机归档继续，目录副本待更新' : s.scanning
     ? '已检查 ' + number(s.progress) + ' 个网址' : s.pending
     ? countText(s.pending) + '待写入' : s.lastWrite ? '最近写入 ' + timestamp(s.lastWrite).slice(5) : '暂无本机写入';
-  $('warning').hidden = s.connected && !s.warning;
-  $('warningText').textContent = s.warning || offlineMessage;
-  $('reconnect').textContent = s.waiting ? '重新授权' : '重试';
+  // Don't re-announce an unchanged live alert on every status poll.
+  const warning = s.connected ? s.warning : offlineMessage;
+  const action = s.showGrant ? '重新授权' : '重试';
+  if ($('warningText').textContent !== warning) $('warningText').textContent = warning;
+  if ($('reconnect').textContent !== action) $('reconnect').textContent = action;
+  $('snoozeFolder').hidden = !s.showGrant;
+  $('warning').hidden = !warning;
   $('rescan').disabled = !s.enabled || !s.connected || (s.scanning && !s.warning);
   $('rescan').classList.toggle('busy', s.scanning && !s.warning);
   $('rescan').title = !s.enabled ? '恢复归档后可补录' : '检查 Edge 历史并合并已同步的归档文件';
@@ -117,19 +122,28 @@ function paintStatus(s) {
     device.value = current;
     device.dataset.options = JSON.stringify(names);
   }
-  $('root').textContent = s.root ? '已连接 · ' + s.root : '仅保存在此浏览器配置中';
+  $('root').textContent = s.root ? (s.waiting ? '待授权 · ' : '已连接 · ') + s.root : '仅保存在此浏览器配置中';
   $('intro').hidden = introClosed || !s.enabled;
   $('introFolder').hidden = !!s.root;
-  $('syncIntro').textContent = s.root ? '已连接归档目录“' + s.root + '”。' :
+  $('syncIntro').textContent = s.waiting ? '归档目录待授权，副本暂未更新。' : s.root ? '已连接归档目录“' + s.root + '”。' :
     '可选择归档目录保存副本，已有记录会自动合并去重。';
   $('folder').textContent = s.root ? '更换归档目录' : '选择归档目录';
   $('folderActions').hidden = !s.root;
   $('allowFolder').hidden = !s.waiting;
-  $('syncFolder').disabled = !s.enabled || s.mirroring;
-  $('syncNote').textContent = s.root ? s.syncFault || (!s.enabled ? '已暂停自动更新。' :
+  $('syncFolder').disabled = !s.enabled || s.mirroring || !!s.waiting;
+  $('syncNote').textContent = s.waiting ?
+    '目录副本待更新。重新授权时，若 Edge 提供“每次访问都允许”，可选择此项以减少重复授权。' :
+    s.root ? s.syncFault || (!s.enabled ? '已暂停自动更新。' :
     s.mirroring ? '正在合并记录并写入归档目录…' :
     (s.lastMirror ? '最近合并完成于 ' + timestamp(s.lastMirror) + '。' : '') + '跨设备使用时，请在同步工具中查看传输进度。') :
     '请选择仅自己可访问的专用目录。扩展会写入全部记录，并与已有归档合并去重。跨设备使用时，可选择由同步工具（如 OneDrive）管理的目录。明文记录可能会上传到云端。';
+  const issue = s.lastFolderIssue;
+  $('folderIssue').hidden = !s.root || !issue;
+  if (issue) {
+    const grant = {prompt:'需确认', denied:'已拒绝', granted:'已授权'}[issue.permission] || '未知';
+    $('folderIssueText').textContent = [timestamp(issue.at), issue.stage, issue.name,
+      '当时的目录读写权限为' + grant + '（' + issue.permission + '）'].join(' · ');
+  }
   $('prefsState').textContent = stateTitle(s);
   $('prefsStats').textContent = (s.connected ? '本机索引 ' + countText(s.count) + '，' : '') + '待写入 ' + countText(s.pending);
   $('prefsLast').textContent = '最近写入　' + (s.connected ? timestamp(s.lastWrite) : '未知');
@@ -172,14 +186,22 @@ async function refresh(force = false) {
   schedulePoll();
 }
 $('retry').onclick = () => act($('retry'), () => refresh(true));
+$('snoozeFolder').onclick = () => act($('snoozeFolder'), async () => {
+  await send('snoozeFolder');
+  await refresh();
+  if (status.waiting) notify('已推迟目录授权提醒，可随时在归档设置中重新授权。');
+});
 $('reconnect').onclick = () => act($('reconnect'), async () => {
-  if (status.waiting) return connectFolder(true);
-  if (status.syncFault) await send('sync');
+  if (status.showGrant) return connectFolder(true);
+  if (status.syncFault && !status.waiting) await send('sync');
   await refresh(true);
 });
 document.addEventListener('visibilitychange', () => {
   if (document.hidden) clearTimeout(poll);
   else refresh();
+});
+if (localClient) chrome.storage.onChanged.addListener((changes, area) => {
+  if (area === 'local' && !document.hidden && (changes.waiting || changes.folderSnoozeUntil)) refresh();
 });
 
 // Preferences and backup actions

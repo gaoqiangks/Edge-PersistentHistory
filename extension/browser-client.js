@@ -46,7 +46,10 @@ export async function selectDirectory(reconnect = false) {
     if (reconnect) {
       handle = await getMeta('directory');
       if (!handle) throw new Error('请重新选择归档目录。');
-      if (await handle.requestPermission({mode}) !== 'granted') return false;
+      if (await handle.queryPermission({mode}) !== 'granted' &&
+          await handle.requestPermission({mode}) !== 'granted') {
+        throw new Error('未获得读写权限。本机归档继续运行，可在归档设置中重新选择目录。');
+      }
     } else {
       if (!window.showDirectoryPicker) throw new Error('此浏览器暂不支持选择归档目录。可以继续使用本机归档。');
       handle = await window.showDirectoryPicker({id:'edge-history-archive',mode});

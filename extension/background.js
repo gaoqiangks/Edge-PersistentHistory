@@ -11,7 +11,8 @@ const defaults = {
   configured: false, enabled: false, profile: '', deviceName: '', exclude: '', backupDays: 0,
   lastScan: 0, lastSync: 0, lastBackup: 0, backupFrom: 0, backupAttempt: 0, scan: null, syncDue: false,
   fault: '', syncFault: '', backupFault: '', skipped: 0, activeRoot: '', waiting: false,
-  localArchive: false, mirrorDue: false, mirrorAttempt: 0, lastMirror: 0, mirrorNote: ''
+  localArchive: false, mirrorDue: false, mirrorAttempt: 0, lastMirror: 0, mirrorNote: '',
+  folderSnoozeUntil: 0, lastFolderIssue: null
 };
 const state = () => chrome.storage.local.get(defaults);
 const update = patch => chrome.storage.local.set(patch);
@@ -119,30 +120,80 @@ async function scanStep(s) {
   });
 }
 
+const folderAccess = {mode:'readwrite'};
+const permissionMessage = '归档目录暂时无法更新，本机仍在归档。重新授权后会自动补写。';
+const accessError = error => ['SecurityError','NotAllowedError'].includes(error.name);
+let activeDirectory;
+
+// Called under exclusive(). Keep the selected handle for this worker's lifetime.
+// A grant belongs to the browser and must still be checked before each use.
 async function folderOptions(s) {
-  const handle = await getMeta('directory');
+  const handle = activeDirectory ??= await getMeta('directory');
   if (!handle) throw new Error('请先选择归档目录。');
-  if ((await handle.queryPermission({mode:'readwrite'})) !== 'granted') {
+  if (await handle.queryPermission(folderAccess) !== 'granted') {
     throw new DOMException('请在归档设置中重新授权访问归档目录。', 'NotAllowedError');
   }
   return {handle, profile:s.profile, deviceName:s.deviceName || '本机'};
 }
 
+async function checkFolderAccess() {
+  // A failure on a child or a particular file is not evidence of a revoked
+  // directory grant. Re-read the stored handle, including after a worker restart.
+  try {
+    const handle = await getMeta('directory');
+    const permission = await handle?.queryPermission(folderAccess);
+    if (permission === 'granted') activeDirectory = handle;
+    return permission;
+  } catch { return undefined; }
+}
+
+// Keep one diagnostic for the current folder. Never store an exception message,
+// a path, a filename or a visit in the diagnostic.
+async function folderIssue(error, stage) {
+  const permission = await checkFolderAccess();
+  return {at:Date.now(), stage, permission:permission || 'unknown',
+    name:/^[A-Za-z]+Error$/.test(error.name) ? error.name : 'Error'};
+}
+const needsGrant = issue => issue.permission === 'prompt' || issue.permission === 'denied';
+
+const grantRestored = {waiting:false, syncFault:'', mirrorAttempt:0, folderSnoozeUntil:0};
+async function recheckWaitingFolder() {
+  const s = await state();
+  if (s.enabled && s.activeRoot && s.waiting && await checkFolderAccess() === 'granted') {
+    const patch = {...grantRestored, syncDue:true, mirrorDue:true};
+    await update(patch);
+    Object.assign(s, patch);
+    schedule();
+  }
+  return s;
+}
+
 async function syncFiles(s) {
   // A disconnected drive or expired grant must never block browser-local capture.
+  let stage = '检查目录权限';
   try {
     const options = await folderOptions(s);
+    stage = s.syncDue ? '合并归档文件' : '写入目录副本';
     const result = await syncFolder({...options, full:s.syncDue});
-    const patch = {syncDue:false, mirrorDue:!!result.more, syncFault:'', waiting:false,
+    const patch = {...grantRestored, syncDue:false, mirrorDue:!!result.more,
       mirrorNote: result.skipped ? '已跳过 ' + result.skipped + ' 条无效文件记录。' : ''};
     if (s.syncDue) patch.lastSync = Date.now();
     if (!result.more) patch.lastMirror = Date.now();
     await update(patch);
     return result.more ? 50 : 500;
   } catch (error) {
-    const denied = ['SecurityError','NotAllowedError'].includes(error.name);
-    await update({mirrorAttempt:Date.now(), waiting:denied, syncDue:true, mirrorDue:true,
-      syncFault:denied ? '请重新授权访问归档目录。本机归档仍在运行。' :
+    // Retry one transient access failure before surfacing a warning. Don't
+    // block capture or the event queue while waiting to retry.
+    if (accessError(error) && !s.mirrorAttempt && !s.syncFault && !s.waiting) {
+      activeDirectory = null;
+      await update({mirrorAttempt:Date.now(), syncDue:true, mirrorDue:true});
+      return 1500;
+    }
+    const lastFolderIssue = await folderIssue(error, stage);
+    const waiting = needsGrant(lastFolderIssue);
+    await update({mirrorAttempt:lastFolderIssue.at, lastFolderIssue, waiting, syncDue:true, mirrorDue:true,
+      syncFault:waiting ? permissionMessage : accessError(error) ?
+        '归档文件暂时无法读写，稍后会自动重试。请检查目录是否可用、文件是否被占用。本机归档不受影响。' :
         '外部副本暂未更新，请检查归档目录是否可用。本机归档不受影响。' + error.message});
     return 500;
   }
@@ -155,7 +206,13 @@ async function backup() {
     await update({lastBackup: Date.now(), backupFault: ''});
     return {...result,ok:true};
   } catch (e) {
-    await update({backupFault: '备份未完成。' + e.message});
+    const lastFolderIssue = await folderIssue(e, '备份归档文件');
+    if (needsGrant(lastFolderIssue)) {
+      await update({lastFolderIssue, waiting:true, syncDue:true, mirrorDue:true, mirrorAttempt:lastFolderIssue.at,
+        syncFault:permissionMessage, backupFault:'备份未完成，请在恢复目录访问后重试备份。'});
+      throw new Error('备份未完成，请在恢复目录访问后重试备份。');
+    }
+    await update({lastFolderIssue, backupFault: '备份未完成。' + e.message});
     throw e;
   }
 }
@@ -242,12 +299,15 @@ async function configure(input) {
 }
 
 async function status() {
-  const [s, live, rows, result] = await Promise.all([state(), queue.count('live'), queue.count('rows'), stats()]);
-  const warnings = [s.mirrorNote, s.fault, s.syncFault, s.backupFault,
+  const [saved, live, rows, result] = await Promise.all([state(), queue.count('live'), queue.count('rows'), stats()]);
+  // Never replay a saved permission warning without checking the current grant.
+  const s = saved.waiting && saved.enabled ? await exclusive(recheckWaitingFolder) : saved;
+  const showGrant = s.waiting && s.enabled && Date.now() >= s.folderSnoozeUntil;
+  const warnings = [s.mirrorNote, s.fault, !s.waiting || showGrant ? s.syncFault : '', s.backupFault,
     s.skipped ? '检测到超过 65536 个字符的网址，已跳过，请勿将本次归档视为完整。' : ''];
   return {
     ...result, ok:true, connected:true, device:'本机', root:s.activeRoot,
-    lastMirror:s.lastMirror, waiting:s.waiting, syncFault:s.syncFault,
+    lastMirror:s.lastMirror, lastFolderIssue:s.lastFolderIssue, waiting:s.waiting, showGrant, syncFault:s.syncFault,
     mirroring:!!s.activeRoot && s.enabled && !s.syncFault && (s.mirrorDue || s.syncDue),
     warning: [...new Set(warnings.filter(Boolean))].join(' '),
     configured: s.configured, enabled: s.enabled, deviceName: s.deviceName,
@@ -265,23 +325,29 @@ async function command(input) {
     if (input.op === 'bind') {
       if (!/^[a-f0-9-]{36}$/.test(input.key)) throw new Error('归档目录请求无效。');
       handle = await getMeta('selection:'+input.key);
-      if (handle?.kind !== 'directory' || await handle.queryPermission({mode:'readwrite'}) !== 'granted') {
+      if (handle?.kind !== 'directory' || await handle.queryPermission(folderAccess) !== 'granted') {
         throw new Error('请允许读写所选归档目录。');
       }
     }
     const previous = await getMeta('directory');
     const same = handle && previous && await handle.isSameEntry(previous);
     await setMeta('directory',handle);
+    activeDirectory = handle;
     if (!same) await setMeta('folder-sync-v1',null);
     await update({activeRoot:handle?.name || '', syncDue:!!handle, mirrorDue:!!handle,
-      waiting:false, syncFault:'', backupFault:'', mirrorNote:'', mirrorAttempt:0,
-      ...(!same ? {lastMirror:0,lastBackup:0,backupDays:0,backupFrom:Date.now()} : {})});
+      ...grantRestored, backupFault:'', mirrorNote:'',
+      ...(!same ? {lastMirror:0,lastFolderIssue:null,lastBackup:0,backupDays:0,backupFrom:Date.now()} : {})});
     if (handle) schedule();
     badge(await state());
     return {ok:true};
   });
   if (!(await state()).configured) throw new Error('归档正在初始化，请稍后重试。');
   switch (input.op) {
+    case 'snoozeFolder': return exclusive(async () => {
+      const s = await state();
+      if (s.activeRoot && s.waiting) await update({folderSnoozeUntil:Date.now()+day});
+      return {ok:true};
+    });
     case 'rescan':
       return exclusive(async () => {
         const s = await state();
@@ -294,7 +360,7 @@ async function command(input) {
       const s = await state();
       if (!s.activeRoot) throw new Error('请先选择归档目录。');
       if (!s.enabled) throw new Error('请先恢复归档。');
-      await update({syncDue:true, syncFault:'', mirrorAttempt:0});
+      await update({syncDue:true, syncFault:s.waiting ? s.syncFault : '', mirrorAttempt:0});
       schedule();
       return {ok:true};
     });

@@ -123,15 +123,78 @@ try {
   assert.equal((await cmd('sync')).ok,true);
   assert.equal((await ready(folder)).count,3);
   assert.deepEqual(await listing(),files);
+  const sw=ctx.serviceWorkers().find(w=>w.url().endsWith('/background.js'));
+  // Fail only a child listing. The root is still writable in both cases.
+  await sw.evaluate(()=>{
+    const proto=FileSystemDirectoryHandle.prototype;
+    self.originalEntries=proto.entries;
+    self.childReads=0;
+    proto.entries=function(){
+      if(this.name==='EdgeArchive'){
+        self.childReads++;
+        if(self.failChild) throw new DOMException('Child unavailable','SecurityError');
+        if(self.childReads===1) throw new DOMException('Transient child error','NotAllowedError');
+      }
+      return self.originalEntries.call(this);
+    };
+  });
+  assert.equal((await cmd('sync')).ok,true);
+  await wait(async()=>{
+    const s=await cmd('status');
+    assert.equal(s.waiting,false);
+    assert.doesNotMatch(s.warning,/重新授权/);
+    return !s.syncFault && !s.mirroring && await sw.evaluate(()=>self.childReads>=2);
+  },'automatic retry of a single child failure');
+  assert.deepEqual(await listing(),files);
+  await sw.evaluate(()=>{self.failChild=true;});
+  assert.equal((await cmd('sync')).ok,true);
+  const failed=await wait(async()=>{
+    const s=await cmd('status');
+    return s.syncFault && s;
+  },'persistent child error');
+  assert.equal(failed.waiting,false);
+  assert.doesNotMatch(failed.syncFault+failed.warning,/重新授权/);
+  assert.equal(failed.lastFolderIssue.name,'SecurityError');
+  assert.equal(failed.lastFolderIssue.permission,'granted');
+  assert.equal(failed.lastFolderIssue.stage,'合并归档文件');
+  await sw.evaluate(()=>{
+    FileSystemDirectoryHandle.prototype.entries=self.originalEntries;
+    delete self.originalEntries;
+    delete self.childReads;
+    delete self.failChild;
+  });
+  assert.equal((await cmd('sync')).ok,true);
+  await ready(folder);
+  assert.deepEqual(await listing(),files);
+  console.log('PASS transient and persistent child errors do not trigger root reauthorization.');
   // Emulate an expired grant in this temporary worker only. The existing
   // archive must remain available and the next staged visit must commit.
-  const sw=ctx.serviceWorkers().find(w=>w.url().endsWith('/background.js'));
   await sw.evaluate(()=>{
     self.originalGrant=FileSystemHandle.prototype.queryPermission;
     FileSystemHandle.prototype.queryPermission=async()=>'prompt';
   });
   assert.equal((await cmd('sync')).ok,true);
   await wait(async()=> (await cmd('status')).waiting,'expired grant');
+  const expired=await cmd('status');
+  assert.match(expired.warning,/重新授权/);
+  assert.equal(expired.lastFolderIssue.permission,'prompt');
+  assert.equal(expired.lastFolderIssue.stage,'检查目录权限');
+  assert.equal(expired.lastFolderIssue.name,'NotAllowedError');
+  await page.waitForSelector('#allowFolder:visible');
+  assert.match(await page.textContent('#folderIssueText'),/NotAllowedError.*prompt/);
+  await page.keyboard.press('Escape');
+  await page.click('#snoozeFolder');
+  await page.waitForSelector('#warning',{state:'hidden'});
+  await page.reload();
+  await page.waitForSelector('#app:visible');
+  assert.equal(await page.isVisible('#warning'),false);
+  assert.match(await page.innerText('#stateName'),/待授权/);
+  await page.click('#settings');
+  await page.waitForSelector('#allowFolder:visible');
+  const snoozed=await cmd('status');
+  assert.equal(snoozed.waiting,true);
+  assert.ok(snoozed.syncFault);
+  assert.equal(snoozed.warning,'');
   await page.evaluate(async target=>{
     const {stage}=await import('./queue.js');
     await stage([{id:'c'.repeat(64),time:1752000000004,url:target+'4',title:'本机测试',
@@ -140,14 +203,20 @@ try {
   assert.equal((await cmd('rescan')).ok,true);
   await wait(async()=>{
     const s=await cmd('status');
-    return s.enabled && s.waiting && s.count===4 && s.pending===0;
+    assert.equal(s.warning,'');
+    return s.enabled && s.waiting && s.syncFault && !s.scanning && s.count===4 && s.pending===0;
   },'local capture while permission denied');
   assert.deepEqual(await listing(),files);
   await sw.evaluate(()=>{
     FileSystemHandle.prototype.queryPermission=self.originalGrant;
     delete self.originalGrant;
   });
-  assert.equal((await cmd('sync')).ok,true);
+  // A fresh status request should detect recovery without manual reauthorization or sync.
+  await wait(async()=>{
+    const s=await cmd('status');
+    return !s.waiting && !s.syncFault && !s.mirroring && !s.warning;
+  },'automatic recovery of a snoozed grant');
+  await page.waitForSelector('#allowFolder',{state:'hidden'});
   assert.equal((await ready(folder)).count,4);
   const recovered=await listing();
   assert.equal(recovered.length,files.length+1);
@@ -156,6 +225,7 @@ try {
   console.log('PASS simulated folder permission loss, local write retained and mirrored once on restored access.');
   await page.click('#disconnect');
   assert.equal((await ready()).count,4);
+  assert.equal((await cmd('status')).lastFolderIssue,null);
   assert.equal(await page.evaluate(async()=>{
     const {getMeta}=await import('./archive-db.js');
     return !(await getMeta('directory'))&&!(await getMeta('folder-sync-v1'));
