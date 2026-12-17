@@ -286,6 +286,27 @@
           <p class="hint" id="appearanceHint" role="status"></p>
         </section>
         <section id="delaySetting">
+          <section id="dateTimeSetting" aria-labelledby="dateTimeTitle">
+            <div class="line">
+              <h3 id="dateTimeTitle">日期和时间</h3>
+              <button type="button" id="dateTimeReset" class="text-action" aria-label="恢复默认日期和时间">恢复默认</button>
+            </div>
+            <div class="date-time-options">
+              <div>
+                <label for="dateFormat">日期格式</label>
+                <select id="dateFormat"></select>
+              </div>
+              <div>
+                <label for="timeFormat">时间格式</label>
+                <select id="timeFormat"></select>
+              </div>
+            </div>
+            <div class="date-time-example">
+              <output id="dateTimePreview" for="dateFormat timeFormat dateTimeInline" aria-label="访问时间预览"></output>
+              <label><input type="checkbox" id="dateTimeInline">日期和时间并排显示</label>
+            </div>
+            <p class="hint">按本地时区显示访问时间。更改后自动保存，不影响导出格式。</p>
+          </section>
           <label for="delayInput">实时搜索延迟</label>
           <div class="delay-row">
             <input id="delayInput" type="number" min="0" max="3000" step="1" value="500" required inputmode="numeric" autocomplete="off" aria-describedby="delayHint">

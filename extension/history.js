@@ -5,8 +5,12 @@ const $ = id => document.getElementById(id);
 const number = n => Number(n || 0).toLocaleString('zh-CN');
 const pad = n => String(n).padStart(2, '0');
 const dayKey = d => [d.getFullYear(), pad(d.getMonth() + 1), pad(d.getDate())].join('-');
-const clock = d => [d.getHours(), d.getMinutes(), d.getSeconds()].map(pad).join(':');
-const timestamp = ms => ms ? dayKey(new Date(ms)) + ' ' + clock(new Date(ms)) : '暂无';
+// Keep archive keys, diagnostics and CSV timestamps independent of display preferences.
+const timestamp = ms => {
+  if (!ms) return '暂无';
+  const d = new Date(ms);
+  return dayKey(d) + ' ' + visitClock(d, 'HH:mm:ss');
+};
 const midnight = (d = new Date(), delta = 0) => new Date(d.getFullYear(), d.getMonth(), d.getDate() + delta);
 const countText = n => number(n) + ' 条';
 function el(tag, cls, text) {
@@ -285,6 +289,81 @@ try {
 } catch { /* keep the default if storage is unavailable */ }
 setDelay(searchDelay, false);
 
+// Visit display only. The ISO attribute lets us restyle loaded rows in place
+// without rerunning a search, resetting the scroll position or losing checks.
+const dateTimeKey = 'archive-visit-format';
+const dateFormats = ['YYYY-MM-DD', 'YYYY/MM/DD', 'YYYY.MM.DD', 'YYYY年MM月DD日', 'DD/MM/YYYY', 'MM/DD/YYYY'];
+const timeFormats = ['HH:mm:ss', 'HH:mm', 'hh:mm:ss A', 'hh:mm A'];
+const sampleVisit = new Date(2026, 11, 17, 14, 35, 7);
+let visitFormat;
+function visitDay(key, format = visitFormat.date) {
+  if (format === 'YYYY-MM-DD') return key;
+  const [YYYY, MM, DD] = key.split('-');
+  const parts = {YYYY, MM, DD};
+  return format.replace(/YYYY|MM|DD/g, part => parts[part]);
+}
+function visitClock(date, format = visitFormat.time) {
+  const hour = date.getHours(), twelve = format.startsWith('hh');
+  const period = twelve ? (hour < 12 ? '上午 ' : '下午 ') : '';
+  const seconds = format.includes('ss') ? ':' + pad(date.getSeconds()) : '';
+  return period + pad(twelve ? hour % 12 || 12 : hour) + ':' + pad(date.getMinutes()) + seconds;
+}
+for (const format of dateFormats) {
+  $('dateFormat').add(new Option(visitDay(dayKey(sampleVisit), format), format));
+}
+for (const format of timeFormats) {
+  const label = format.startsWith('hh') ? '12 小时制' : '24 小时制';
+  $('timeFormat').add(new Option(visitClock(sampleVisit, format) + ' · ' + label, format));
+}
+function paintVisitTime(node, date) {
+  node.classList.toggle('inline-time', visitFormat.inline);
+  node.replaceChildren(el('span', 'visit-date', visitDay(dayKey(date))), ' ', el('span', 'visit-clock', visitClock(date)));
+}
+function applyVisitFormat(value) {
+  visitFormat = {
+    date: dateFormats.includes(value?.date) ? value.date : dateFormats[0],
+    time: timeFormats.includes(value?.time) ? value.time : timeFormats[0],
+    inline: value?.inline === true
+  };
+  $('dateFormat').value = visitFormat.date;
+  $('timeFormat').value = visitFormat.time;
+  $('dateTimeInline').checked = visitFormat.inline;
+  paintVisitTime($('dateTimePreview'), sampleVisit);
+  if (period === 'custom') {
+    chip('timeChip', dateRangeLabel());
+    if ($('sites').open) showSitesSummary();
+  }
+  for (const node of $('results').querySelectorAll('.entry time')) {
+    paintVisitTime(node, new Date(node.dateTime));
+  }
+  for (const node of $('results').querySelectorAll('.day-title time')) {
+    node.textContent = visitDay(node.dateTime);
+  }
+  for (const node of $('sitesList').querySelectorAll('time')) {
+    node.textContent = visitLabel(new Date(node.dateTime));
+  }
+}
+function visitLabel(date) {
+  return visitDay(dayKey(date)) + ' ' + visitClock(date);
+}
+function loadVisitFormat() {
+  let value;
+  try { value = JSON.parse(localStorage.getItem(dateTimeKey)); } catch { /* restore defaults */ }
+  applyVisitFormat(value);
+}
+function saveVisitFormat(value) {
+  applyVisitFormat(value);
+  try { localStorage.setItem(dateTimeKey, JSON.stringify(visitFormat)); }
+  catch { notify('未能保存日期和时间格式，本次更改仅在当前页面生效。'); }
+}
+loadVisitFormat();
+for (const id of ['dateFormat', 'timeFormat', 'dateTimeInline']) {
+  $(id).onchange = () => saveVisitFormat({
+    date: $('dateFormat').value, time: $('timeFormat').value, inline: $('dateTimeInline').checked
+  });
+}
+$('dateTimeReset').onclick = () => saveVisitFormat(null);
+
 // Change already rendered matches without a new request or touching history.
 const colorKey = 'archive-highlight-color', defaultColor = '#ffeb3b';
 for (const [color, name] of [[defaultColor, '黄色'], ['#99efbb', '绿色'], ['#9fddff', '蓝色'],
@@ -323,6 +402,7 @@ setHighlight(initialColor, false);
 $('highlightReset').onclick = () => setHighlight(defaultColor);
 $('highlightColor').oninput = event => setHighlight(event.target.value);
 window.addEventListener('storage', e => {
+  if (e.key === dateTimeKey || e.key === null) loadVisitFormat();
   if (e.key === colorKey) setHighlight(e.newValue, false);
   if (e.key === delayKey) setDelay(e.newValue === null ? defaultDelay : Number(e.newValue), false);
 });
@@ -431,6 +511,9 @@ function chip(id, title) {
   $(id).firstElementChild.textContent = title || '';
   $(id).title = title ? '取消筛选 ' + title : '';
 }
+function dateRangeLabel() {
+  return from === to ? visitDay(from) : visitDay(from) + ' 至 ' + visitDay(to);
+}
 function showFilters() {
   for (const b of $('periods').querySelectorAll('button')) {
     if (b.dataset.period === period) {
@@ -438,7 +521,7 @@ function showFilters() {
       $('pageTitle').textContent = b.textContent;
     } else b.removeAttribute('aria-current');
   }
-  chip('timeChip', period === 'custom' && (from === to ? from : from + ' 至 ' + to));
+  chip('timeChip', period === 'custom' && dateRangeLabel());
   chip('deviceChip', query.device);
   chip('siteChip', query.domain || query.url);
   $('clauses').replaceChildren(...clauses.map((clause, index) => {
@@ -513,11 +596,14 @@ $('deviceChip').onclick = () => { $('device').value = ''; reload(); };
 $('timeChip').onclick = () => { period = 'all'; reload(); };
 $('siteChip').onclick = () => { exact = {}; reload(); };
 $('resetFilters').onclick = clearFilters;
+function showSitesSummary() {
+  const scope = period === 'custom' ? dateRangeLabel() : $('pageTitle').textContent;
+  $('sitesSummary').textContent = scope + ' · ' + ($('device').value || '全部设备') + '。按访问次数排序，点击网站查看记录。';
+}
 $('popular').onclick = () => act($('popular'), async () => {
   closeNav();
   const {start, end, device} = filters();
-  const scope = period === 'custom' ? from + ' 至 ' + to : $('pageTitle').textContent;
-  $('sitesSummary').textContent = scope + ' · ' + (device || '全部设备') + '。按访问次数排序，点击网站查看记录。';
+  showSitesSummary();
   const list = $('sitesList');
   list.replaceChildren(el('p', '', '正在统计访问次数…'));
   $('sites').showModal();
@@ -531,7 +617,12 @@ $('popular').onclick = () => act($('popular'), async () => {
       const item = el('button', 'site');
       item.title = site.domain;
       const name = el('b', '', site.domain);
-      name.append(el('small', '', '最近访问 ' + timestamp(site.lastVisit)));
+      const last = new Date(site.lastVisit);
+      const when = el('time', '', visitLabel(last));
+      when.dateTime = last.toISOString();
+      const recent = el('small', '', '最近访问 ');
+      recent.append(when);
+      name.append(recent);
       item.append(el('small', '', i + 1), name, el('strong', '', number(site.count) + ' 次'), icon('right'));
       item.onclick = () => {
         $('sites').close();
@@ -622,8 +713,8 @@ function makeRow(r, date) {
   const check = el('input');
   check.type = 'checkbox';
   check.setAttribute('aria-label', '选择 ' + (r.title || r.url).slice(0, 120));
-  const time = el('time', '', clock(date));
-  if (rankedQuery()) time.prepend(el('span', '', dayKey(date)), ' ');
+  const time = el('time');
+  paintVisitTime(time, date);
   time.dateTime = date.toISOString();
   time.title = timestamp(r.time);
   const domain = (r.domain || '').replace(/^www\./i, '');
@@ -669,10 +760,13 @@ function appendRows(batch) {
       if (ranked) {
         heading.append('搜索结果', el('small', '', '按相关度排序'));
       } else {
-        const formatted = date.getFullYear() + '年' + (date.getMonth() + 1) + '月' + date.getDate() + '日';
+        const formatted = el('time', '', visitDay(key));
+        formatted.dateTime = key;
         const relative = key === today ? '今天' : key === yesterday ? '昨天' : '';
         const weekday = '星期' + '日一二三四五六'[date.getDay()];
-        heading.append(relative || formatted, el('small', '', (relative ? formatted + '　' : '') + weekday));
+        const detail = el('small', '', weekday);
+        if (relative) detail.prepend(formatted, '　');
+        heading.append(relative || formatted, detail);
       }
       group = el('section', ranked ? 'by-score' : '');
       group.dataset.day = key;

@@ -25,6 +25,28 @@ const server=createServer((req,res)=>{
 await new Promise(done=>server.listen(0,'127.0.0.1',done));
 const base='http://127.0.0.1:'+server.address().port;
 const errors=[];
+// Compare visible row text with each visit's ISO value in the browser's own timezone.
+async function checkVisitTimes(page,custom=false){
+  const visits=await page.locator('.entry').evaluateAll((rows,custom)=>rows.map(row=>{
+    const time=row.querySelector('time'), d=new Date(time.dateTime);
+    const pad=n=>String(n).padStart(2,'0');
+    const y=d.getFullYear(), m=pad(d.getMonth()+1), day=pad(d.getDate());
+    const h=d.getHours(), min=pad(d.getMinutes());
+    const expected=custom
+      ? [day,m,y].join('/')+' '+(h<12?'上午':'下午')+' '+pad(h%12||12)+':'+min
+      : [y,m,day].join('-')+' '+[pad(h),min,pad(d.getSeconds())].join(':');
+    const date=time.querySelector('.visit-date').getBoundingClientRect();
+    const clock=time.querySelector('.visit-clock').getBoundingClientRect();
+    const inline=clock.left>=date.right && clock.top<date.bottom;
+    return {iso:d.toISOString(),actual:time.innerText.replace(/\s+/g,' ').trim(),expected,inline};
+  }),custom);
+  assert.ok(visits.length);
+  for(const visit of visits){
+    assert.equal(visit.actual,visit.expected,visit.iso);
+    assert.equal(visit.inline,custom);
+  }
+  return visits.map(visit=>visit.iso);
+}
 let ctx;
 try{
   // Seed the new browser profile through ordinary navigation. Never use a normal profile.
@@ -50,6 +72,7 @@ try{
   assert.ok(!boot.warning && !boot.root && !boot.waiting && boot.configured);
   assert.equal(await page.locator('#setup').isVisible(),false);
   await page.waitForSelector('.entry');
+  await checkVisitTimes(page);
   await shot('first-run');
   await page.click('#dismissIntro');
   console.log('PASS store ZIP opens on usable search UI; preexisting visits imported with no helper or folder');
@@ -58,6 +81,11 @@ try{
   assert.equal(before.length,2);
   await page.click('#settings');
   await page.selectOption('#archiveTheme','dark');
+  await page.selectOption('#dateFormat','DD/MM/YYYY');
+  await page.selectOption('#timeFormat','hh:mm A');
+  await page.check('#dateTimeInline');
+  assert.match(await page.innerText('#dateTimePreview'),/\d{2}\/\d{2}\/\d{4}\s+(上午|下午) \d{2}:\d{2}(?!:)/);
+  await checkVisitTimes(page,true);
   await page.click('[data-color="#9fddff"]');
   await page.fill('#delayInput','140');
   await page.click('#delayApply');
@@ -83,6 +111,19 @@ try{
   assert.equal(await page.inputValue('#highlightColor'),'#9fddff');
   assert.equal(await page.inputValue('#delayInput'),'140');
   assert.equal(await page.locator('html').getAttribute('data-theme'),'dark');
+  await checkVisitTimes(page,true);
+  await page.fill('#search','/apa');
+  await page.press('#search','Enter');
+  await page.waitForSelector('.by-score .entry');
+  const rankedTimes=await checkVisitTimes(page,true);
+  await page.locator('.entry input').first().check();
+  await page.click('#settings');
+  await page.click('#dateTimeReset');
+  await page.click('#preferences footer [data-close]');
+  assert.equal(await page.inputValue('#search'),'/apa');
+  assert.ok(await page.locator('.entry input').first().isChecked());
+  assert.deepEqual(await checkVisitTimes(page),rankedTimes);
+  console.log('PASS visit dates and times, preview, reload, fuzzy results and reset without losing selection');
   await verifySearch(page,shot,base);
   await page.fill('#search',''); await page.press('#search','Enter'); await page.waitForFunction(()=>document.querySelectorAll('.entry').length===7);
   await page.click('#popular');

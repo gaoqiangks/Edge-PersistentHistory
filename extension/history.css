@@ -289,9 +289,13 @@ kbd { font: 13px/22px Consolas, monospace; text-align: center; flex: 0 0 24px; b
 .entry:hover, .entry:focus-within { background-color: #f8fafa }
 .entry:has(input:checked) { background-color: #edf8f6 }
 .entry input { flex-shrink: 0 }
-.entry time { font-variant-numeric: tabular-nums; color: #50666d; font-size: 13px; letter-spacing: .015em }
-.by-score time { flex: none; text-align: center; line-height: 1.65 }
-.by-score time span { display: block; color: var(--muted); font-size: 12px }
+.entry time, #dateTimePreview {
+  flex: none; font-variant-numeric: tabular-nums; color: var(--ink); font-size: 13px;
+  line-height: 1.65; text-align: center; letter-spacing: .015em;
+}
+.visit-date, .visit-clock { display: inline-block; white-space: nowrap }
+.visit-date { color: var(--muted) }
+:is(.entry time, #dateTimePreview):not(.inline-time) .visit-date { display: block; font-size: 12px }
 .monogram {
   display: grid; place-items: center; flex-shrink: 0; width: 34px; height: 34px;
   border-radius: 10px; font-size: 16px; line-height: 1; font-weight: 650;
@@ -360,6 +364,19 @@ footer button { min-width: 74px }
 .activity { padding: 14px 17px; background: var(--soft); border-radius: 11px; font-size: 13px; line-height: 1.75 }
 .activity .secondary { min-height: 32px; padding: 4px 10px }
 #delaySetting { margin-top: 20px }
+#dateTimeSetting { margin-bottom: 20px }
+.date-time-options { display: grid; grid-template-columns: 1fr 1fr; gap: 16px }
+.date-time-options > div { min-width: 0 }
+.date-time-options label { color: var(--muted); font-size: 13px; font-weight: 500; margin: 0 0 5px }
+.date-time-options select { height: 40px; padding-block: 6px; font-variant-numeric: tabular-nums }
+.date-time-example {
+  display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between;
+  gap: 6px 12px; min-height: 60px; margin-top: 10px; background: var(--soft); border-radius: 9px; padding: 9px 14px;
+}
+#dateTimePreview { display: block; min-width: 0; max-width: 100% }
+.date-time-example label {
+  display: flex; align-items: center; gap: 7px; font-weight: 400; font-size: 13px; cursor: pointer; margin: 0;
+}
 .delay-row { display: flex; align-items: center; gap: 8px; flex-wrap: wrap }
 #delayInput { width: 98px; height: 36px; font-variant-numeric: tabular-nums }
 .delay-row span { font-size: 13px; color: var(--muted) }
@@ -406,6 +423,7 @@ footer button { min-width: 74px }
 .site small, .site .icon { color: var(--quiet) }
 .site small { display: block; font-size: 12px; font-weight: 400; margin-top: 3px }
 .site b { font-weight: 550; overflow: hidden; text-overflow: ellipsis }
+.site b small { white-space: normal }
 .site strong { color: var(--accent); font-size: 13px; font-variant-numeric: tabular-nums }
 #toast {
   pointer-events: none;
@@ -532,11 +550,9 @@ footer button { min-width: 74px }
   #search { height: 42px; font-size: 14px }
   .day-title { font-size: 15px; gap: 8px }
   .search-box { padding: 0 12px }
-  .entry { display: grid; grid-template-columns: 16px 1fr 30px; gap: 2px 12px; padding: 12px }
+  .entry { display: grid; grid-template-columns: 16px minmax(0, 1fr) 30px; gap: 2px 12px; padding: 12px }
   .entry input, .entry button { grid-row: 1 / 3; align-self: center }
-  .entry time { grid-column: 2; grid-row: 2; font-size: 11px; color: var(--muted) }
-  .by-score time { text-align: left }
-  .by-score time span { display: inline; font-size: inherit }
+  .entry time { grid-column: 2; grid-row: 2; text-align: left; color: var(--muted); font-size: 12px }
   .entry button { grid-column: 3 }
   .entry .monogram, .entry .device-label, kbd { display: none }
   .entry .record { grid-column: 2; grid-row: 1; gap: 0 }
@@ -548,6 +564,10 @@ footer button { min-width: 74px }
   .cover { padding: 18px 20px }
   .dates { grid-template-columns: 1fr }
   .dialog-head, .dialog-body, footer { padding: 16px 18px }
+}
+@media (max-width: 480px) {
+  .date-time-options { grid-template-columns: 1fr; gap: 10px }
+  .date-time-example { padding-inline: 10px }
 }
 @media (max-width: 380px) {
   .delay-row { gap: 4px }
