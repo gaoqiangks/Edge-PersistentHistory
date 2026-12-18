@@ -1,6 +1,6 @@
 # Edge历史与书签
 
-**Edge历史与书签 1.4.0** 适用于 Windows、macOS 和 Linux 上的桌面版 Microsoft Edge。三种系统使用同一份扩展。**首次安装后自动启用本机归档**，补录当前 Edge 配置中仍可读取的历史，并持续保存新访问。无需安装助手、登录云盘或选择目录。可以按标题、网址或域名搜索，在结果中继续筛选。
+**Edge历史与书签 1.4.1** 适用于 Windows、macOS 和 Linux 上的桌面版 Microsoft Edge。三种系统使用同一份扩展。**首次安装后自动启用本机归档**，补录当前 Edge 配置中仍可读取的历史，并持续保存新访问。无需安装助手、登录云盘或选择目录。可以按标题、网址或域名搜索，在结果中继续筛选。
 
 **卸载前请先备份。** 浏览器会在移除扩展时删除扩展内的数据库。已写入独立文件夹的副本会保留。已发布版本详见[隐私政策](https://gaoqiangks.github.io/edge-history-archive/privacy.html)。
 
@@ -10,13 +10,17 @@
 
 **在本地加载**时，可使用本地包或直接加载源码。
 
-1. 将 `release/Edge历史与书签-1.4.0.zip` 解压到固定目录。若使用源码，可克隆本仓库，或在 GitHub 点击 **Code → Download ZIP** 并解压，无需编译。
+1. 将 `release/Edge历史与书签-1.4.1.zip` 解压到固定目录。若使用源码，可克隆本仓库，或在 GitHub 点击 **Code → Download ZIP** 并解压，无需编译。
 2. 在 Edge 地址栏打开 `edge://extensions/`，开启“开发人员模式”，点击“加载解压缩的扩展”。
 3. 选择解压后直接包含 `manifest.json` 的目录。若使用源码，请选择仓库里的 [`extension`](extension/) 目录。使用期间请保留这个目录。
 
 本地加载版与商店版使用不同的扩展 ID，数据库相互独立。切换安装方式前先备份，建议每个 Edge 配置只启用一份。
 
-**打开扩展**时，点击 Edge 扩展菜单中的“Edge历史与书签”，或将扩展图标固定到工具栏。在 `edge://extensions/shortcuts` 可设置快捷键。扩展不会接管 [Edge 原生历史快捷键](https://support.microsoft.com/en-us/edge/keyboard-shortcuts-in-microsoft-edge)。Windows 和 Linux 使用 `Ctrl+H`，macOS 使用 `⌘Y`。
+**从新标签页打开**。从 1.4.1 起，点击标签栏的加号或按 `Ctrl+T`（macOS 使用 `⌘T`），新标签页直接显示“Edge历史与书签”。新页面沿用上次选择的“全部”“书签”或“历史”视图，搜索框从空白开始。共享屏幕时请注意最近访问的网页和书签可能直接显示。
+
+扩展仅将浏览器的 [新标签页入口](https://developer.chrome.com/docs/extensions/develop/ui/override-chrome-pages) 指向随包提供的 `history.html`。不修改默认搜索引擎、主页、原生历史页和收藏夹页，不接管带指定网址的链接或 InPrivate 新标签。若 Edge 提示确认更改，请根据意愿选择是否保留。若扩展被自动停用，参阅[微软说明](https://support.microsoft.com/en-gb/edge/why-does-microsoft-edge-turn-off-extensions-i-ve-installed)。
+
+**工具栏入口**仍然可用。点击 Edge 扩展菜单中的“Edge历史与书签”，或将扩展图标固定到工具栏。在 `edge://extensions/shortcuts` 可设置快捷键。扩展不会接管 [Edge 原生历史快捷键](https://support.microsoft.com/en-us/edge/keyboard-shortcuts-in-microsoft-edge)。Windows 和 Linux 使用 `Ctrl+H`，macOS 使用 `⌘Y`。
 
 首次补录需要时间，可以在“归档设置”查看进度，或点击“检查补录”。离线时也能归档和搜索。扩展不修改 Edge 原有历史，不写入收藏夹，不在 InPrivate 中运行。打开某个搜索结果时，Edge 会按正常浏览规则记录该访问。
 
@@ -117,7 +121,7 @@ npm ci --no-bin-links --ignore-scripts
 ```
 
 - `-Test` 检查扩展 JavaScript 语法，并运行 `browser-query.test.mjs`、`records.test.mjs`、`folder-sync.test.mjs` 及 `library.test.mjs`，覆盖混合查询、书签目录筛选、记录处理和历史归档文件合并。
-- 构建生成商店提交包 `商店发布/01-扩展包/EdgeHistoryArchive-1.4.0.zip` 和本地试用包 `release/Edge历史与书签-1.4.0.zip`。生成 ZIP 不代表已经通过审核。
-- `-EdgeTest` 通过 `store-tools/Test-Store.ps1` 从 ZIP 加载扩展，使用独立的 Edge 测试配置。`browser-store.mjs` 和 `search-ui.mjs` 检查首次安装、采集、持久化、日期和时间格式及搜索。`bookmarks-ui.mjs` 在临时配置中验证书签读取、实时变更、筛选、导出及删除保护。`edge-folder.mjs --zip` 检查旧记录合并、重启、权限丢失后的补写、备份和断开。`toolbar-theme.mjs` 检查四款图标、自动切换配色、手动设置和重启后保留选择。
+- 构建生成商店提交包 `商店发布/01-扩展包/EdgeHistoryArchive-1.4.1.zip` 和本地试用包 `release/Edge历史与书签-1.4.1.zip`。生成 ZIP 不代表已经通过审核。
+- `-EdgeTest` 通过 `store-tools/Test-Store.ps1` 从 ZIP 加载扩展，使用独立的 Edge 测试配置。`browser-store.mjs` 和 `search-ui.mjs` 检查首次安装、采集、持久化、日期和时间格式及搜索。浏览器测试通过不指定网址的新建标签操作，验证默认页面、独立搜索、视图记忆及重启行为。`bookmarks-ui.mjs` 在临时配置中验证书签读取、实时变更、筛选、导出及删除保护。`edge-folder.mjs --zip` 检查旧记录合并、重启、权限丢失后的补写、备份和断开。`toolbar-theme.mjs` 检查四款图标、自动切换配色、手动设置和重启后保留选择。
 - 浏览器测试默认使用本机稳定版 Edge，并在 `build/` 下创建独立测试配置。可通过 `EDGE_EXECUTABLE` 指定浏览器可执行文件，通过 `EDGE_TEST_WORKDIR` 指定测试工作目录。
 - 文件夹测试先检查浏览器是否提供目录选择接口，再使用浏览器沙盒文件系统和模拟的目录选择器。系统授权窗口和真实跨机传输需要另行验证。

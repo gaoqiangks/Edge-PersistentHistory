@@ -30,6 +30,8 @@ export function desktop(suite, useZip = true) {
   }
   const manifest = JSON.parse(readFileSync(join(ext,'manifest.json'),'utf8'));
   assert.equal(manifest.version,version);
+  assert.deepEqual(manifest.chrome_url_overrides,{newtab:'history.html'});
+  assert.equal(manifest.chrome_settings_overrides,undefined);
   assert.ok(!manifest.permissions.includes('nativeMessaging'));
   assert.ok(!readFileSync(join(ext,'background.js'),'utf8').includes('connectNative'));
   mkdirSync(join(profile,'Default'),{recursive:true});
@@ -53,4 +55,21 @@ export function desktop(suite, useZip = true) {
     return context;
   };
   return {work,launch};
+}
+
+// Playwright's context.newPage() opens about:blank. Let Edge choose the
+// default destination instead, without navigating the test page ourselves.
+export async function openNewTab(ctx, sw) {
+  const before=ctx.pages().length;
+  const [page]=await Promise.all([
+    ctx.waitForEvent('page',{timeout:12000}),
+    sw.evaluate(async()=>{await chrome.tabs.create({active:true})})
+  ]);
+  await page.waitForSelector('#app:visible',{timeout:12000});
+  assert.equal(page.url(),new URL('history.html',sw.url()).href);
+  assert.equal(await page.title(),'Edge历史与书签');
+  assert.equal(ctx.pages().length,before+1);
+  const state=await page.evaluate(()=>chrome.runtime.sendMessage({op:'status'}));
+  assert.ok(state.ok && state.connected);
+  return page;
 }

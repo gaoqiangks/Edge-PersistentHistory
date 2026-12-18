@@ -1,7 +1,7 @@
 // Run with node tests/browser-store.mjs. Only the new temporary Edge profile
 // is instrumented. The unpacked files come directly from the verified store ZIP.
 import {strict as assert} from 'node:assert';
-import {desktop} from './desktop.mjs';
+import {desktop,openNewTab} from './desktop.mjs';
 import {join} from 'node:path';
 import {existsSync} from 'node:fs';
 import {setTimeout as pause} from 'node:timers/promises';
@@ -189,6 +189,16 @@ try{
   await shot('first-run');
   await page.click('#dismissIntro');
   console.log('PASS store ZIP opens on usable search UI; preexisting visits imported with no helper or folder');
+  const fresh=await openNewTab(ctx,sw);
+  await fresh.fill('#search','alpha');
+  await fresh.press('#search','Enter');
+  await fresh.waitForSelector('.entry .matched');
+  assert.equal(await fresh.locator('.entry').count(),2);
+  assert.equal(await page.inputValue('#search'),'');
+  assert.equal((await status()).pending,0);
+  await fresh.close();
+  await page.bringToFront();
+  console.log('PASS new tab opens the library in place, with independent search and no self-capture');
   const readEdge=()=>page.evaluate(url=>chrome.history.getVisits({url}),base+'/alpha');
   const before=await readEdge();
   assert.equal(before.length,2);
@@ -252,10 +262,9 @@ try{
   console.log('PASS live capture, pause, exclusions, rescan, native history unchanged, device settings and top sites');
   await ctx.close();
   ctx=await launch();
-  await worker(ctx);
+  const restarted=await worker(ctx);
   ctx.on('weberror',e=>errors.push(e.error().message));
-  const after=await ctx.newPage();
-  await after.goto(pageURL);
+  const after=await openNewTab(ctx,restarted);
   await after.waitForSelector('.entry');
   assert.equal(await after.locator('.entry').count(),8);
   assert.equal(await after.locator('html').getAttribute('data-theme'),'dark');

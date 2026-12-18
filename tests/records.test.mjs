@@ -23,6 +23,14 @@ test('stable identity per visit, profile and URL, independent of mutable metadat
   assert.match(a.profile,/^[0-9a-f]{32}$/);
   assert.match(a.id,/^[0-9a-f]{64}$/);
 });
+test('the browser new-tab aliases are not visits, including during rescans',()=>{
+  for (const url of ['edge://newtab/', 'chrome://newtab', 'edge://new-tab-page/#tab', 'chrome://newtab/?x']) {
+    assert.equal(allowUrl(url,''),false);
+  }
+  for (const url of ['https://newtab.example/', 'https://example.org/?to=edge://newtab/', 'edge://settings/']) {
+    assert.equal(allowUrl(url,''),true);
+  }
+});
 test('domain exclusions include subdomains but not suffix collisions',()=>{
   const x=normalizeSettings({enabled:true,exclude:'Example.org.\nexample.org\n示例.测试'},prefs);
   assert.equal(x.exclude.split('\n').length,2);
@@ -66,7 +74,8 @@ test('manifest identity, least privileges, no native Edge mutations or external 
   const watcher=readFileSync(new URL('offscreen.js',dir),'utf8');
   assert.doesNotMatch(watcher,/chrome\.(history|storage|tabs|action)|\bfetch\s*\(|XMLHttpRequest/);
   assert.equal(m.host_permissions,undefined);
-  assert.equal(m.chrome_url_overrides,undefined);
+  assert.deepEqual(m.chrome_url_overrides,{newtab:'history.html'});
+  assert.equal(m.chrome_settings_overrides,undefined);
   assert.equal(m.content_scripts,undefined);
   assert.equal(m.commands._execute_action.suggested_key,undefined);
   const src=readdirSync(dir).filter(f=>/\.js$/.test(f)).map(f=>readFileSync(new URL(f,dir),'utf8')).join('\n');

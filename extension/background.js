@@ -377,18 +377,25 @@ chrome.runtime.onMessage.addListener((data, sender, reply) => {
   return true;
 });
 chrome.history.onVisited.addListener(item => capture(item).catch(report));
+// Read this before resume() initializes a new archive. Unpacked extensions
+// can receive another "install" event on launch with their data still intact.
+const initialState = state();
 chrome.runtime.onStartup.addListener(() => exclusive(() => resume(true)).catch(report));
 chrome.runtime.onInstalled.addListener(detail => exclusive(async () => {
   await resume(true);
-  if (detail.reason === 'install' || (detail.reason === 'update' && /^1\.[012]\./.test(detail.previousVersion))) {
-    await chrome.tabs.create({url:page});
-  }
+  const firstInstall = detail.reason === 'install' && !(await initialState).configured;
+  const migration = detail.reason === 'update' && /^1\.[012]\./.test(detail.previousVersion);
+  if (!firstInstall && !migration) return;
+  // Give a concurrently opening new tab time to register its page context.
+  await new Promise(resolve => setTimeout(resolve, 350));
+  const tabs = await chrome.runtime.getContexts?.({contextTypes:['TAB'], documentUrls:[page]});
+  if (!tabs?.length) await chrome.tabs.create({url:page});
 }).catch(report));
 chrome.alarms.onAlarm.addListener(a => {
   if (a.name === heartbeat) exclusive(() => resume(false)).catch(report);
 });
 // Re-establish alarms after a worker restart, respecting an explicit pause.
-state().then(async s => {
+initialState.then(async s => {
   if (!s.configured || !s.localArchive) {
     await exclusive(() => resume(true));
   } else if (s.enabled) {

@@ -27,6 +27,7 @@ for size in (16,20,24,32,40,48,64,128):
             name=f'icons/toolbar/{prefix}{color}-{size}.png'
             parts[name]=(src/name).read_bytes()
 assert manifest['version']==version and manifest['name']==cfg['name']
+assert manifest.get('chrome_url_overrides')=={'newtab':'history.html'} and 'history.html' in parts
 assert manifest['description']==cfg['short']
 assert manifest['manifest_version']==3 and set(manifest['permissions'])==set(cfg['permissions'])
 assert not any(k in manifest for k in ('content_scripts','host_permissions','update_url'))

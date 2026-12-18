@@ -41,10 +41,20 @@ export async function refreshBookmarks() {
 
 export function watchBookmarks(listener) {
   onBookmarks = listener;
-  const changed = () => {
-    clearTimeout(refreshTimer);
-    refreshTimer = setTimeout(refreshBookmarks, 120);
+  // Many new tabs can be open at once. Read a changed tree only once when
+  // a background tab is used again, instead of rebuilding every open view.
+  let dirty = false;
+  const update = () => {
+    if (document.hidden || !dirty) return;
+    dirty = false;
+    refreshBookmarks();
   };
+  const changed = () => {
+    dirty = true;
+    clearTimeout(refreshTimer);
+    if (!document.hidden) refreshTimer = setTimeout(update, 120);
+  };
+  document.addEventListener('visibilitychange', update);
   if (chrome.bookmarks) {
     chrome.bookmarks.onCreated.addListener(changed);
     chrome.bookmarks.onChanged.addListener(changed);

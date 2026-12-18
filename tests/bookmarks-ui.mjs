@@ -3,7 +3,7 @@
 import {strict as assert} from 'node:assert';
 import {readFileSync} from 'node:fs';
 import {createServer} from 'node:http';
-import {desktop} from './desktop.mjs';
+import {desktop,openNewTab} from './desktop.mjs';
 
 const {launch}=desktop('bookmarks');
 const ctx=await launch();
@@ -166,6 +166,15 @@ try {
   assert.equal(await tab.innerText('h1'),'Fixture only');
   await tab.close();
   assert.deepEqual(await native(),after);
+  const fresh=await openNewTab(ctx,sw);
+  await fresh.waitForSelector('.entry[data-kind=bookmark]');
+  assert.equal(await fresh.getAttribute('#scopes [aria-pressed=true]','data-scope'),'bookmarks');
+  assert.equal(await fresh.inputValue('#search'),'');
+  assert.equal(await fresh.locator('.entry[data-kind=history]').count(),0);
+  assert.ok((await fresh.innerText('#results')).includes(renamed));
+  assert.deepEqual(await native(),after);
+  await fresh.close();
+  console.log('PASS new tab restores bookmark scope without copying the previous query');
   assert.deepEqual(errors,[]);
   console.log('PASS live native rename, move and removal, offline bookmark open without modifying favorites');
 } finally {

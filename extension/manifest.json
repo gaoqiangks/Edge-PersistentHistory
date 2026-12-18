@@ -1,11 +1,12 @@
 {
   "manifest_version": 3,
   "name": "Edge历史与书签",
-  "description": "集中查看和搜索 Edge 书签与历史，支持按文件夹和日期筛选。只读显示书签，自动在本机明文归档历史，可选目录保存历史副本。卸载前请先备份。",
-  "version": "1.4.0",
+  "description": "在新标签页直接查看和搜索 Edge 历史与书签，支持按文件夹和日期筛选。只读显示书签，自动在本机明文归档历史，可选目录保存历史副本。卸载前请先备份。",
+  "version": "1.4.1",
   "key": "MIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEA1RLxjpLQb6crBxAVBa0oDwfa9UElP8PKg6UCjdc1bfvMWMUfn2sJn5BniENONW1/N2NIoLKvo3SHm0gTyCV5ZO4oYgxbKg2Q6azYxy1kV6Hn+y3xk9JuNUHLyOm2Y3faY824SsvSF0BW2HXjscCO1+WLHrKn+WwCwq/wYc+kL0Vc5FfvnZ71Cq0ZPi463eMMf9eEm+lZkEAMzRyTZjcv4EYXCUEMSWZfu1vnzDPmcpj7DlnB6FeGshgs7TZhxxmDqGlUukcpq9z491pgP89ev7ojAIpcvrGhfG8UEpPFGotJaf+9+1HjarJ8URc07UIqI4qpNYamIjZ+6/3WmfsQ0wIDAQAB",
   "permissions": ["history", "bookmarks", "storage", "unlimitedStorage", "alarms", "offscreen"],
   "incognito": "not_allowed",
+  "chrome_url_overrides": {"newtab": "history.html"},
   "background": {"service_worker": "background.js", "type": "module"},
   "action": {
     "default_title": "Edge历史与书签",
