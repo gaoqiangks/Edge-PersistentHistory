@@ -2,6 +2,7 @@ import {test} from 'node:test';
 import {strict as assert} from 'node:assert';
 import {readFileSync, readdirSync} from 'node:fs';
 import {createHash} from 'node:crypto';
+import {handleNewTab, setNewTabEnabled, watchNewTabs} from '../extension/new-tab.js';
 import {normalizeSettings, allowUrl, selectBatch, newScan, splitWindow, record} from '../extension/records.js';
 
 const prefs = normalizeSettings({enabled:true}, {deviceName:'',backupDays:0,exclude:''});
@@ -30,6 +31,63 @@ test('the browser new-tab aliases are not visits, including during rescans',()=>
   for (const url of ['https://newtab.example/', 'https://example.org/?to=edge://newtab/', 'edge://settings/']) {
     assert.equal(allowUrl(url,''),true);
   }
+});
+function tabFixture() {
+  const prefs={}, seen=[], changes=[];
+  let granted=false, removed;
+  const api={
+    storage:{local:{get:async defaults=>({...defaults,...prefs}),set:async patch=>Object.assign(prefs,patch)}},
+    permissions:{
+      request:async scope=>{assert.deepEqual(scope,{permissions:['tabs']});return granted=true},
+      contains:async()=>granted,
+      remove:async scope=>{granted=false;removed(scope);return true},
+      onRemoved:{addListener:fn=>{removed=fn}}
+    },
+    tabs:{
+      onCreated:{addListener(){}},
+      get:async id=>{seen.push(id);return {id,url:'edge://newtab/'}},
+      update:async (id,patch)=>changes.push({id,...patch})
+    }
+  };
+  const page='extension-page', open=tab=>handleNewTab(api,page,{id:2,...tab});
+  watchNewTabs(api,page);
+  return {prefs,api,seen,changes,open};
+}
+test('new tab needs an explicit choice and permission, released on disable or revocation',async()=>{
+  const {prefs,api,open,seen,changes}=tabFixture();
+  const tab={pendingUrl:'edge://newtab/'};
+  await open(tab);
+  assert.deepEqual(seen,[]);
+  assert.equal(await setNewTabEnabled(api,true),true);
+  await open(tab);
+  assert.deepEqual(changes,[{id:2,url:'extension-page'}]);
+  await setNewTabEnabled(api,false);
+  assert.equal(await api.permissions.contains(),false);
+  assert.equal(prefs.openNewTab,false);
+  await setNewTabEnabled(api,true);
+  await api.permissions.remove({permissions:['tabs']});
+  assert.equal(prefs.openNewTab,false);
+  prefs.openNewTab=true;
+  await open(tab);
+  assert.equal(changes.length,1);
+});
+test('new tab leaves links, internal pages, private tabs and already navigated tabs alone',async()=>{
+  const {api,open,seen,changes}=tabFixture();
+  await setNewTabEnabled(api,true);
+  for (const pendingUrl of ['about:blank','edge://settings/','https://example.test/',
+    'chrome-extension://other/tab.html','edge://newtab/other','https://newtab/']) {
+    await open({url:'edge://newtab/',pendingUrl});
+  }
+  await open({incognito:true});
+  await open({discarded:true});
+  assert.deepEqual(seen,[]);
+  api.tabs.get=async()=>({url:'edge://newtab/',pendingUrl:'https://example.test/typed'});
+  await open({url:'edge://newtab/'});
+  assert.deepEqual(changes,[]);
+  let reads=0;
+  api.tabs.get=async()=>({url:++reads===1 ? '' : 'chrome://newtab/'});
+  await open({url:''});
+  assert.equal(changes.length,1);
 });
 test('domain exclusions include subdomains but not suffix collisions',()=>{
   const x=normalizeSettings({enabled:true,exclude:'Example.org.\nexample.org\n示例.测试'},prefs);
@@ -74,7 +132,8 @@ test('manifest identity, least privileges, no native Edge mutations or external 
   const watcher=readFileSync(new URL('offscreen.js',dir),'utf8');
   assert.doesNotMatch(watcher,/chrome\.(history|storage|tabs|action)|\bfetch\s*\(|XMLHttpRequest/);
   assert.equal(m.host_permissions,undefined);
-  assert.deepEqual(m.chrome_url_overrides,{newtab:'history.html'});
+  assert.equal(m.chrome_url_overrides,undefined);
+  assert.deepEqual(m.optional_permissions,['tabs']);
   assert.equal(m.chrome_settings_overrides,undefined);
   assert.equal(m.content_scripts,undefined);
   assert.equal(m.commands._execute_action.suggested_key,undefined);

@@ -25,6 +25,7 @@
 !/tests/browser-query.test.mjs
 !/tests/library.test.mjs
 !/tests/bookmarks-ui.mjs
+!/tests/new-tab.mjs
 !/tests/browser-store.mjs
 !/tests/desktop.mjs
 !/tests/edge-folder.mjs

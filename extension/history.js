@@ -581,7 +581,13 @@ if (localClient) {
   $('scopes').onclick = $('mobileScopes').onclick = e => chooseScope(e.target.closest('button')?.dataset.scope);
   $('refreshBookmarks').onclick = $('retryBookmarks').onclick = e =>
     act(e.currentTarget, async () => (await localClient).refreshBookmarks());
-  localClient.then(client => client.watchBookmarks(updateBookmarks));
+  localClient.then(client => {
+    client.watchBookmarks(updateBookmarks);
+    if (chrome.permissions) {
+      $('newTabSetting').hidden = false;
+      client.bindNewTabSwitch(chrome, $('openNewTab'), $('newTabStatus'));
+    }
+  });
 }
 $('bookmarkFolder').onchange = () => { closeNav(); reload(); };
 function isFiltered(f) {

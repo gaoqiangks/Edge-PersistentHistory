@@ -10,7 +10,9 @@ import {chromium} from 'playwright';
 const root = fileURLToPath(new URL('../',import.meta.url));
 const {version} = JSON.parse(readFileSync(join(root,'store-tools','listing.json'),'utf8'));
 
-export function desktop(suite, useZip = true) {
+export function desktop(suite, useZip = true, {grantTabs = false} = {}) {
+  assert.equal(typeof grantTabs,'boolean');
+  if (grantTabs) assert.equal(useZip,true,'The tabs fixture requires a verified store ZIP');
   const base = resolve(process.env.EDGE_TEST_WORKDIR || join(root,'build'));
   mkdirSync(base,{recursive:true});
   const work = mkdtempSync(join(base,'isolated-'+suite+'-'));
@@ -30,10 +32,19 @@ export function desktop(suite, useZip = true) {
   }
   const manifest = JSON.parse(readFileSync(join(ext,'manifest.json'),'utf8'));
   assert.equal(manifest.version,version);
-  assert.deepEqual(manifest.chrome_url_overrides,{newtab:'history.html'});
+  assert.equal(manifest.chrome_url_overrides,undefined);
   assert.equal(manifest.chrome_settings_overrides,undefined);
+  assert.deepEqual(manifest.optional_permissions,['tabs']);
+  assert.ok(!manifest.permissions.includes('tabs'));
   assert.ok(!manifest.permissions.includes('nativeMessaging'));
   assert.ok(!readFileSync(join(ext,'background.js'),'utf8').includes('connectNative'));
+  if (grantTabs) {
+    // Model an already granted optional permission in the isolated copy only.
+    // Keep the verified package and the default installation tests unchanged.
+    manifest.permissions.push('tabs');
+    delete manifest.optional_permissions;
+    writeFileSync(join(ext,'manifest.json'),JSON.stringify(manifest));
+  }
   mkdirSync(join(profile,'Default'),{recursive:true});
   writeFileSync(join(profile,'First Run'),'');
   writeFileSync(join(profile,'Default','Preferences'),JSON.stringify({
@@ -57,13 +68,14 @@ export function desktop(suite, useZip = true) {
   return {work,launch};
 }
 
-// Playwright's context.newPage() opens about:blank. Let Edge choose the
-// default destination instead, without navigating the test page ourselves.
-export async function openNewTab(ctx, sw) {
+// Open the library explicitly, independently of Edge's new-tab destination.
+export async function openLibraryTab(ctx, sw) {
   const before=ctx.pages().length;
   const [page]=await Promise.all([
     ctx.waitForEvent('page',{timeout:12000}),
-    sw.evaluate(async()=>{await chrome.tabs.create({active:true})})
+    sw.evaluate(async()=>{
+      await chrome.tabs.create({url:chrome.runtime.getURL('history.html'),active:true});
+    })
   ]);
   await page.waitForSelector('#app:visible',{timeout:12000});
   assert.equal(page.url(),new URL('history.html',sw.url()).href);

@@ -1,3 +1,22 @@
+#newTabSetting { margin-top: 18px; padding-bottom: 16px; border-bottom: 1px solid var(--border) }
+#newTabSetting label { cursor: pointer; flex: 1 }
+#newTabStatus:empty { display: none }
+#newTabStatus { color: var(--accent) }
+#newTabStatus.error { color: var(--danger) }
+#openNewTab {
+  appearance: none; flex: none; width: 40px; height: 22px; margin: 0;
+  border: 1px solid var(--muted); border-radius: 12px; padding: 3px; cursor: pointer;
+  background: transparent;
+}
+#openNewTab::before {
+  content: ''; display: block; width: 14px; height: 14px; border-radius: 50%;
+  background: var(--muted); transition: transform .15s;
+}
+#openNewTab:checked { background: var(--accent); border-color: var(--accent) }
+#openNewTab:checked::before { transform: translateX(18px); background: var(--on-accent) }
+#openNewTab:disabled { opacity: .6; cursor: wait }
+@media (forced-colors: active) { #openNewTab { appearance: auto } #openNewTab::before { display: none } }
+@media (prefers-reduced-motion: reduce) { #openNewTab::before { transition: none } }
 #appearance { margin-top: 20px }
 .appearance-options { display: grid; grid-template-columns: 1fr 1.25fr; gap: 16px }
 .appearance-options > div { min-width: 0 }

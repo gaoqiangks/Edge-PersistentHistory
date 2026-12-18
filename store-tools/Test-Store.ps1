@@ -11,8 +11,11 @@ try {
     & node tests/browser-store.mjs
     if ($LASTEXITCODE -ne 0) { throw 'Edge local archive test failed.' }
 
-        & node tests/bookmarks-ui.mjs
-        if ($LASTEXITCODE -ne 0) { throw 'Edge bookmark view test failed.' }
+    & node tests/bookmarks-ui.mjs
+    if ($LASTEXITCODE -ne 0) { throw 'Edge bookmark view test failed.' }
+
+    & node tests/new-tab.mjs
+    if ($LASTEXITCODE -ne 0) { throw 'Edge new tab test failed.' }
 
     & node tests/edge-folder.mjs --zip
     if ($LASTEXITCODE -ne 0) { throw 'Edge folder sync test failed.' }

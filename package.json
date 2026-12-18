@@ -4,7 +4,7 @@
   "type": "module",
   "scripts": {
     "test": "node --test tests/browser-query.test.mjs tests/records.test.mjs tests/folder-sync.test.mjs tests/library.test.mjs",
-    "test:edge": "node tests/browser-store.mjs && node tests/bookmarks-ui.mjs && node tests/edge-folder.mjs --zip && node tests/toolbar-theme.mjs"
+    "test:edge": "node tests/browser-store.mjs && node tests/bookmarks-ui.mjs && node tests/new-tab.mjs && node tests/edge-folder.mjs --zip && node tests/toolbar-theme.mjs"
   },
   "devDependencies": {
     "playwright": "1.62.1"

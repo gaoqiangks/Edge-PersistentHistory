@@ -1,4 +1,5 @@
 import {getMeta, setMeta} from './archive-db.js';
+export {bindNewTabSwitch} from './new-tab.js';
 
 // A per-page snapshot, never sent to the history database or directory writer.
 // Preserve separate bookmarks even when their URLs are identical.

@@ -1,10 +1,12 @@
 import './toolbar.js';
+import {watchNewTabs} from './new-tab.js';
 import {allowUrl, normalizeSettings, newScan, record, splitWindow, selectBatch} from './records.js';
 import * as queue from './queue.js';
 import {append, deleteVisits, stats, getMeta, setMeta} from './archive-db.js';
 import {syncFolder} from './folder-sync.js';
 
 const page = chrome.runtime.getURL('history.html');
+watchNewTabs(chrome, page);
 const ownOrigin = chrome.runtime.getURL('');
 const include = (url, settings) => allowUrl(url, settings.exclude) && !url.startsWith(ownOrigin);
 const defaults = {
