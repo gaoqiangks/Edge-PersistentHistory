@@ -61,7 +61,8 @@ test('manifest identity, least privileges, no native Edge mutations or external 
     .replace(/./g,h=>String.fromCharCode(parseInt(h,16)+97));
   assert.equal(id,'fcldlcdnockfdfciplnoiogfpebgemic');
   assert.equal(m.incognito,'not_allowed');
-  assert.deepEqual(m.permissions.sort(),['alarms','history','offscreen','storage','unlimitedStorage']);
+  assert.equal(m.name,'Edge历史与书签');
+  assert.deepEqual(m.permissions.sort(),['alarms','bookmarks','history','offscreen','storage','unlimitedStorage']);
   const watcher=readFileSync(new URL('offscreen.js',dir),'utf8');
   assert.doesNotMatch(watcher,/chrome\.(history|storage|tabs|action)|\bfetch\s*\(|XMLHttpRequest/);
   assert.equal(m.host_permissions,undefined);
@@ -71,7 +72,9 @@ test('manifest identity, least privileges, no native Edge mutations or external 
   const src=readdirSync(dir).filter(f=>/\.js$/.test(f)).map(f=>readFileSync(new URL(f,dir),'utf8')).join('\n');
   const calls=[...src.matchAll(/chrome\.history\.(\w+)/g)].map(m=>m[1]);
   assert.deepEqual([...new Set(calls)].sort(),['getVisits','onVisited','search']);
-  assert.doesNotMatch(src,/chrome\.(bookmarks|browsingData|runtime\.connectNative|scripting|cookies|management)|\bfetch\s*\(|XMLHttpRequest|\.innerHTML\s*=/);
+  const bookmarks=[...src.matchAll(/chrome\.bookmarks\.(\w+)/g)].map(m=>m[1]);
+  assert.deepEqual([...new Set(bookmarks)].sort(),['getTree','onChanged','onChildrenReordered','onCreated','onImportEnded','onMoved','onRemoved']);
+  assert.doesNotMatch(src,/chrome\.(browsingData|runtime\.connectNative|scripting|cookies|management)|\bfetch\s*\(|XMLHttpRequest|\.innerHTML\s*=/);
 });
 const styles=['archive','book','hourglass','classic'];
 test('theme follows the browser, independently of manual color and style choices',async()=>{

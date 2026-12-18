@@ -1,20 +1,77 @@
 import {getMeta, setMeta} from './archive-db.js';
 
+// A per-page snapshot, never sent to the history database or directory writer.
+// Preserve separate bookmarks even when their URLs are identical.
+export function bookmarkRows(tree) {
+  const rows = [];
+  const pending = tree.map(node => ({node, folder:''}));
+  while (pending.length) {
+    const {node, folder} = pending.pop();
+    if (typeof node.url === 'string' && node.url) {
+      let domain = '';
+      try { domain = new URL(node.url).hostname.toLowerCase(); } catch {}
+      const time = Number.isFinite(node.dateAdded) && node.dateAdded > 0 && node.dateAdded <= 8640000000000000
+        ? Math.trunc(node.dateAdded) : 0;
+      rows.push({kind:'bookmark', id:'bookmark:' + node.id, time, url:node.url,
+        domain, title:node.title || '', folder:folder || '根目录', device:'', isLocal:true});
+    } else if (node.children) {
+      const path = [folder, node.title].filter(Boolean).join(' / ');
+      for (const child of node.children) pending.push({node:child, folder:path});
+    }
+  }
+  return rows;
+}
+
+let snapshot, onBookmarks, refreshTimer;
+export async function refreshBookmarks() {
+  clearTimeout(refreshTimer);
+  const request = (async () => {
+    try {
+      return {rows:bookmarkRows(await chrome.bookmarks.getTree()), error:''};
+    } catch {
+      return {rows:[], error:'未能读取 Edge 书签，请检查扩展权限后重试。'};
+    }
+  })();
+  snapshot = request;
+  const {rows, error} = await request;
+  if (request !== snapshot) return;
+  const folders = [...new Set(rows.map(r => r.folder))].sort(new Intl.Collator('zh-CN',{numeric:true}).compare);
+  onBookmarks?.({count:rows.length, folders, error});
+}
+
+export function watchBookmarks(listener) {
+  onBookmarks = listener;
+  const changed = () => {
+    clearTimeout(refreshTimer);
+    refreshTimer = setTimeout(refreshBookmarks, 120);
+  };
+  if (chrome.bookmarks) {
+    chrome.bookmarks.onCreated.addListener(changed);
+    chrome.bookmarks.onChanged.addListener(changed);
+    chrome.bookmarks.onRemoved.addListener(changed);
+    chrome.bookmarks.onMoved.addListener(changed);
+    chrome.bookmarks.onChildrenReordered?.addListener(changed);
+    chrome.bookmarks.onImportEnded?.addListener(changed);
+  }
+  refreshBookmarks();
+}
+
 // A dedicated worker isolates regular expressions from both the UI and collection.
 // Termination also releases the in-memory ranking buffers for the affected view.
 function channel() {
-  let worker, id = 0;
+  let worker, sentBookmarks, id = 0;
   const jobs = new Map();
   function stop(reason) {
     worker?.terminate();
     worker = undefined;
+    sentBookmarks = undefined;
     for (const {timer,reject} of jobs.values()) {
       clearTimeout(timer);
       reject(new Error(reason));
     }
     jobs.clear();
   }
-  return input => new Promise((resolve,reject) => {
+  return (input, bookmarks) => new Promise((resolve,reject) => {
     if (!worker) {
       worker = new Worker(chrome.runtime.getURL('search-worker.js'), {type:'module'});
       worker.onmessage = ({data}) => {
@@ -31,12 +88,21 @@ function channel() {
     const timer = setTimeout(() => stop(regex ? '正则表达式匹配超时，请简化表达式。' :
       '搜索超时，请缩小日期范围后重试。'), regex ? 8000 : input.op==='top' ? 180000 : 60000);
     jobs.set(++id, {timer, resolve, reject});
-    worker.postMessage({id, input});
+    // Transfer the tree only once per worker per change, not on each keystroke.
+    const message = {id, input};
+    if (bookmarks && bookmarks !== sentBookmarks) message.bookmarks = bookmarks;
+    worker.postMessage(message);
+    if (bookmarks) sentBookmarks = bookmarks;
   });
 }
 const search = channel(), exportRows = channel(), sites = channel();
-export function query(input) {
-  return (input.op === 'top' ? sites : input.limit === 200 ? exportRows : search)(input);
+export async function query(input) {
+  if (input.op === 'top') return sites(input);
+  const channel = input.limit === 200 ? exportRows : search;
+  if (input.scope === 'history') return channel(input);
+  if (!snapshot) await refreshBookmarks();
+  const {rows} = await snapshot;
+  return channel(input, rows);
 }
 
 export async function selectDirectory(reconnect = false) {

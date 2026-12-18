@@ -30,6 +30,9 @@ function icon(name) {
   return svg;
 }
 const localClient = location.protocol === 'chrome-extension:' ? import('./browser-client.js') : null;
+const scopeNames = {all:'全部', bookmarks:'书签', history:'历史'};
+let scope = localClient ? 'all' : 'history';
+let bookmarkInfo;
 async function send(op, args = {}) {
   if (localClient && (op === 'search' || op === 'top')) return (await localClient).query({...args, op});
   const reply = await chrome.runtime.sendMessage({...args, op});
@@ -96,9 +99,10 @@ function stateTitle(s) {
   return '自动归档已开启';
 }
 function paintStatus(s) {
+  paintCounts();
   $('stateName').textContent = stateTitle(s);
   $('stateDot').dataset.state = s.warning || !s.connected || (s.waiting && s.enabled) ? 'warn' : !s.enabled ? 'pause' : s.scanning ? 'busy' : 'ok';
-  $('stateTotal').textContent = s.connected ? '本机索引共 ' + countText(s.count) : '点此查看归档设置';
+  $('stateTotal').textContent = s.connected ? '已归档历史 ' + countText(s.count) : '点此查看归档设置';
   $('stateInfo').textContent = !s.connected ? '暂时无法读取归档' : s.waiting && s.enabled ? '本机归档继续，目录副本待更新' : s.scanning
     ? '已检查 ' + number(s.progress) + ' 个网址' : s.pending
     ? countText(s.pending) + '待写入' : s.lastWrite ? '最近写入 ' + timestamp(s.lastWrite).slice(5) : '暂无本机写入';
@@ -123,7 +127,7 @@ function paintStatus(s) {
     device.dataset.options = JSON.stringify(names);
   }
   $('root').textContent = s.root ? (s.waiting ? '待授权 · ' : '已连接 · ') + s.root : '仅保存在此浏览器配置中';
-  $('intro').hidden = introClosed || !s.enabled;
+  $('intro').hidden = introClosed || !s.enabled || scope === 'bookmarks';
   $('introFolder').hidden = !!s.root;
   $('syncIntro').textContent = s.waiting ? '归档目录待授权，副本暂未更新。' : s.root ? '已连接归档目录“' + s.root + '”。' :
     '可选择归档目录保存副本，已有记录会自动合并去重。';
@@ -136,7 +140,7 @@ function paintStatus(s) {
     s.root ? s.syncFault || (!s.enabled ? '已暂停自动更新。' :
     s.mirroring ? '正在合并记录并写入归档目录…' :
     (s.lastMirror ? '最近合并完成于 ' + timestamp(s.lastMirror) + '。' : '') + '跨设备使用时，请在同步工具中查看传输进度。') :
-    '请选择仅自己可访问的专用目录。扩展会写入全部记录，并与已有归档合并去重。跨设备使用时，可选择由同步工具（如 OneDrive）管理的目录。明文记录可能会上传到云端。';
+    '请选择仅自己可访问的专用目录。扩展只写入历史记录，并与已有归档合并去重。书签不会写入目录。跨设备使用时，可选择由同步工具（如 OneDrive）管理的目录。明文记录可能会上传到云端。';
   const issue = s.lastFolderIssue;
   $('folderIssue').hidden = !s.root || !issue;
   if (issue) {
@@ -361,7 +365,7 @@ function applyVisitFormat(value) {
     chip('timeChip', dateRangeLabel());
     if ($('sites').open) showSitesSummary();
   }
-  for (const node of $('results').querySelectorAll('.entry time')) {
+  for (const node of $('results').querySelectorAll('.entry time[datetime]')) {
     paintVisitTime(node, new Date(node.dateTime));
   }
   for (const node of $('results').querySelectorAll('.day-title time')) {
@@ -517,8 +521,76 @@ function hasQuery() {
 function isQueryError(message) {
   return ['正则表达式', '模糊搜索', '精确搜索'].some(text => message.includes(text));
 }
+function paintCounts() {
+  if (!localClient) return;
+  const available = bookmarkInfo && !bookmarkInfo.error;
+  $('bookmarkCount').textContent = available ? number(bookmarkInfo.count) : '—';
+  $('historyCount').textContent = number(status?.count);
+  $('allCount').textContent = available ? number((status?.count || 0) + bookmarkInfo.count) : '—';
+}
+function paintScope() {
+  const bookmarks = scope === 'bookmarks';
+  for (const b of document.querySelectorAll('button[data-scope]')) {
+    b.setAttribute('aria-pressed', String(scope === b.dataset.scope));
+  }
+  $('app').dataset.scope = scope;
+  $('bookmarkGroup').hidden = $('refreshBookmarks').hidden = !bookmarks;
+  $('rescan').hidden = $('deviceGroup').hidden = bookmarks;
+  $('bookmarkWarning').hidden = !bookmarkInfo?.error || scope === 'history';
+  $('intro').hidden = bookmarks || introClosed || !status?.enabled;
+  $('deleteSelected').hidden = !localClient || bookmarks;
+  $('results').setAttribute('aria-label',scope === 'all' ? '历史和书签' : scopeNames[scope]);
+}
+function chooseScope(next) {
+  if (!localClient || !Object.hasOwn(scopeNames,next)) return;
+  closeNav();
+  if (scope === next) return;
+  scope = next;
+  $('device').value = $('bookmarkFolder').value = '';
+  try { localStorage.setItem('library-scope',scope); } catch {}
+  reload();
+}
+function updateBookmarks(info) {
+  const first = !bookmarkInfo;
+  bookmarkInfo = info;
+  const folder = $('bookmarkFolder'), current = folder.value;
+  folder.replaceChildren(new Option('全部文件夹',''), ...info.folders.map(path => new Option(path,path)));
+  if (info.folders.includes(current)) folder.value = current;
+  $('bookmarkWarning').querySelector('span').textContent = info.error;
+  paintCounts();
+  paintScope();
+  if (first || scope === 'history' || !status?.connected) return;
+  if ($('download').open) {
+    exportJob = null;
+    $('download').close();
+    notify('书签已更新，请重新选择要导出的记录。');
+  }
+  reload(true);
+}
+if (localClient) {
+  try {
+    const saved = localStorage.getItem('library-scope');
+    if (Object.hasOwn(scopeNames,saved)) scope = saved;
+  } catch {}
+  $('scopes').hidden = $('mobileScopes').hidden = false;
+  for (const button of $('scopes').querySelectorAll('button')) {
+    const mobile = button.cloneNode(true);
+    mobile.querySelector('small').remove();
+    $('mobileScopes').append(mobile);
+  }
+  $('scopes').onclick = $('mobileScopes').onclick = e => chooseScope(e.target.closest('button')?.dataset.scope);
+  $('refreshBookmarks').onclick = $('retryBookmarks').onclick = e =>
+    act(e.currentTarget, async () => (await localClient).refreshBookmarks());
+  localClient.then(client => client.watchBookmarks(updateBookmarks));
+}
+$('bookmarkFolder').onchange = () => { closeNav(); reload(); };
+function isFiltered(f) {
+  return Object.keys(f).some(k => k !== 'scope');
+}
 function filters() {
   const f = {...exact};
+  if (localClient) f.scope = scope;
+  if (scope === 'bookmarks' && $('bookmarkFolder').value) f.folder = $('bookmarkFolder').value;
   if (clauses.length) f.clauses = clauses.slice();
   const value = $('search').value.trimStart();
   const q = mode === 'fuzzy' ? value.trimEnd() : value;
@@ -543,14 +615,17 @@ function dateRangeLabel() {
   return from === to ? visitDay(from) : visitDay(from) + ' 至 ' + visitDay(to);
 }
 function showFilters() {
+  paintScope();
   for (const b of $('periods').querySelectorAll('button')) {
     if (b.dataset.period === period) {
       b.setAttribute('aria-current', 'true');
-      $('pageTitle').textContent = b.textContent;
+      $('pageTitle').textContent = (localClient ? scopeNames[scope] : '全部历史') +
+        (period === 'all' ? '' : ' · ' + b.textContent);
     } else b.removeAttribute('aria-current');
   }
   chip('timeChip', period === 'custom' && dateRangeLabel());
   chip('deviceChip', query.device);
+  chip('folderChip', query.folder);
   chip('siteChip', query.domain || query.url);
   $('clauses').replaceChildren(...clauses.map((clause, index) => {
     const button = el('button', 'chip clause');
@@ -561,7 +636,8 @@ function showFilters() {
     button.append(el('b', '', label), el('span', '', clause.q), icon('close'));
     return button;
   }));
-  $('filters').hidden = !clauses.length && $('timeChip').hidden && $('deviceChip').hidden && $('siteChip').hidden;
+  $('filters').hidden = !clauses.length && $('timeChip').hidden && $('deviceChip').hidden &&
+    $('folderChip').hidden && $('siteChip').hidden;
   $('search').placeholder = (clauses.length ? '继续搜索 · ' : '') + searchModes[mode].placeholder;
   $('keyHint').hidden = !!$('search').value;
 }
@@ -573,6 +649,7 @@ function clearFilters() {
   period = 'all';
   clearKeywords();
   $('device').value = '';
+  $('bookmarkFolder').value = '';
   exact = {};
   reload();
 }
@@ -621,12 +698,13 @@ $('rangeForm').onsubmit = event => {
 };
 $('device').onchange = () => { closeNav(); reload(); };
 $('deviceChip').onclick = () => { $('device').value = ''; reload(); };
+$('folderChip').onclick = () => { $('bookmarkFolder').value = ''; reload(); };
 $('timeChip').onclick = () => { period = 'all'; reload(); };
 $('siteChip').onclick = () => { exact = {}; reload(); };
 $('resetFilters').onclick = clearFilters;
 function showSitesSummary() {
-  const scope = period === 'custom' ? dateRangeLabel() : $('pageTitle').textContent;
-  $('sitesSummary').textContent = scope + ' · ' + ($('device').value || '全部设备') + '。按访问次数排序，点击网站查看记录。';
+  const range = period === 'custom' ? dateRangeLabel() : $('periods').querySelector('[aria-current=true]').textContent;
+  $('sitesSummary').textContent = range + ' · ' + ($('device').value || '全部设备') + '。仅统计历史访问，点击网站查看记录。';
 }
 let sitesVersion = 0;
 $('popular').onclick = () => act($('popular'), loadSites);
@@ -660,6 +738,7 @@ async function loadSites() {
         $('sites').close();
         exact = {domain: site.domain};
         clearKeywords();
+        if (localClient) scope = 'history';
         reload();
       };
       return item;
@@ -742,14 +821,20 @@ function recordText(cls, value, ranges, offset = 0) {
 function makeRow(r, date) {
   const row = el('div', 'entry');
   row.dataset.id = r.id;
+  const bookmark = r.kind === 'bookmark';
+  row.dataset.kind = bookmark ? 'bookmark' : 'history';
   const check = el('input');
   check.type = 'checkbox';
   check.checked = selected.has(r.id);
   check.setAttribute('aria-label', '选择 ' + (r.title || r.url).slice(0, 120));
   const time = el('time');
-  paintVisitTime(time, date);
-  time.dateTime = date.toISOString();
-  time.title = timestamp(r.time);
+  if (r.time) {
+    paintVisitTime(time, date);
+    time.dateTime = date.toISOString();
+    time.title = (bookmark ? '收藏于 ' : '访问于 ') + timestamp(r.time);
+  } else {
+    time.textContent = '日期未知';
+  }
   const domain = (r.domain || '').replace(/^www\./i, '');
   const letter = domain[0]?.toUpperCase();
   const mark = el('span', 'monogram tone' + ((domain.charCodeAt(0) || 0) % 6));
@@ -769,9 +854,21 @@ function makeRow(r, date) {
   const title = label ? recordText('record-title', label, r.highlights?.title, r.title.length - r.title.trimStart().length)
     : recordText('record-title', r.domain || r.url, r.domain ? r.highlights?.domain : urlRanges);
   title.dir = 'auto';
-  link.append(title, recordText('record-url', r.url, urlRanges));
-  const device = el('span', 'device-label', r.device + (r.isLocal === false ? ' · 同步' : ''));
-  device.title = r.isLocal === false ? '由 ' + r.device + ' 归档的 Edge 同步记录' : r.device;
+  const headline = el('div','record-headline');
+  headline.append(title);
+  const device = el('span', bookmark ? 'bookmark-path' : 'device-label');
+  if (bookmark) {
+    const tag = el('span','bookmark-tag');
+    tag.append(icon('bookmark'),'书签');
+    headline.append(tag);
+    device.append(icon('folder'), el('span','',r.folder));
+    device.title = r.folder;
+    link.title = '书签 · ' + r.folder + '\n' + link.title;
+  } else {
+    device.textContent = r.device + (r.isLocal === false ? ' · 同步' : '');
+    device.title = r.isLocal === false ? '由 ' + r.device + ' 归档的 Edge 同步记录' : r.device;
+  }
+  link.append(headline, recordText('record-url', r.url, urlRanges));
   const actions = el('button', 'square');
   actions.setAttribute('aria-label', '更多操作');
   actions.setAttribute('aria-expanded', 'false');
@@ -787,11 +884,13 @@ function appendRows(batch) {
   let group = $('results').lastElementChild;
   for (const r of batch) {
     if (rows.has(r.id)) continue;
-    const date = new Date(r.time), key = ranked ? 'relevance' : dayKey(date);
+    const date = new Date(r.time), key = ranked ? 'relevance' : r.time ? dayKey(date) : 'unknown';
     if (group?.dataset.day !== key) {
       const heading = el('h2', 'day-title');
       if (ranked) {
         heading.append('搜索结果', el('small', '', '按相关度排序'));
+      } else if (!r.time) {
+        heading.textContent = '未记录收藏日期';
       } else {
         const formatted = el('time', '', visitDay(key));
         formatted.dateTime = key;
@@ -858,7 +957,7 @@ async function loadPage({replace = false} = {}) {
   let phase = 'done';
   busy = true;
   $('more').hidden = $('empty').hidden = true;
-  $('loadingText').textContent = rankedQuery() ? '正在匹配并按相关度排序…' : hasQuery() ? '正在搜索归档…' : '正在读取归档…';
+  $('loadingText').textContent = rankedQuery() ? '正在匹配并按相关度排序…' : hasQuery() ? '正在搜索…' : '正在读取记录…';
   $('loading').hidden = false;
   if (firstPage) searchPhase('loading');
   try {
@@ -887,8 +986,12 @@ async function loadPage({replace = false} = {}) {
       window.scrollTo(0, top);
     }
     if (!rows.size) {
-      if (Object.keys(query).length) {
-        emptyState('未找到匹配的记录', '请尝试其他关键词，或调整日期和设备筛选。', clearFilters, '清除筛选');
+      if (isFiltered(query)) {
+        emptyState('未找到匹配的记录', '请尝试其他关键词，或调整日期和' +
+          (scope === 'bookmarks' ? '文件夹' : '设备') + '筛选。', clearFilters, '清除筛选');
+      } else if (scope === 'bookmarks') {
+        emptyState(bookmarkInfo?.error ? '书签暂不可用' : '暂无书签',
+          bookmarkInfo?.error ? '请检查书签权限后重试。' : '在 Edge 中添加书签后，它们会自动出现在这里。');
       } else if (status.scanning || status.pending) {
         emptyState('正在整理历史记录', '本机写入完成后，记录会自动显示在这里。');
       } else {
@@ -927,13 +1030,15 @@ new IntersectionObserver(entries => {
 // Selection and context actions
 function selectionState() {
   const any = selected.size > 0;
+  const includesBookmark = any && [...selected].some(id => rows.get(id)?.kind === 'bookmark');
   $('bulk').classList.toggle('has-selection', any);
   $('selectedCount').textContent = any ? '已选 ' + countText(selected.size) : '全选已加载项';
   $('selectLoaded').disabled = !rows.size;
   $('selectLoaded').checked = !!rows.size && selected.size === rows.size;
   $('selectLoaded').indeterminate = !!selected.size && selected.size < rows.size;
-  $('openSelected').disabled = $('saveSelected').disabled = $('deleteSelected').disabled =
-    $('cancelSelection').disabled = !any;
+  $('openSelected').disabled = $('saveSelected').disabled = $('cancelSelection').disabled = !any;
+  $('deleteSelected').disabled = !any || includesBookmark;
+  $('deleteSelected').title = includesBookmark ? '书签只读。取消勾选书签后可删除历史记录。' : '删除选中';
 }
 function selectAll(checked) {
   selected.clear();
@@ -974,6 +1079,7 @@ function openMenu(entry, x, y) {
   menuAnchor = entry.querySelector('button');
   menuAnchor.setAttribute('aria-expanded', 'true');
   const menu = $('menu');
+  menu.querySelector('[data-action=delete]').hidden = !localClient || menuRow.kind === 'bookmark';
   menu.querySelector('[data-action=domain]').disabled = !menuRow.domain;
   menu.hidden = false;
   const rect = menuAnchor.getBoundingClientRect();
@@ -1003,10 +1109,14 @@ $('menu').onclick = event => {
   closeMenu(true);
   if (action === 'copy') return copy(r.url);
   // A menu command always targets just this visit, regardless of other checks.
-  if (action === 'delete') return act(button, () => removeFromArchive([r.id]));
+  if (action === 'delete') {
+    if (r.kind !== 'bookmark') return act(button, () => removeFromArchive([r.id]));
+    return;
+  }
   exact = {[action]: r[action]};
   period = 'all';
-  $('device').value = '';
+  if (localClient && action === 'url') scope = 'history';
+  $('device').value = $('bookmarkFolder').value = '';
   clearKeywords();
   reload();
 };
@@ -1020,7 +1130,6 @@ window.addEventListener('scroll', () => { if (menuRow) closeMenu(); }, {passive:
 let deletionPending = false, deleteIds = null;
 const deletionChannel = localClient ? new BroadcastChannel('archive-deletions') : null;
 if (localClient) {
-  $('deleteSelected').hidden = $('menu').querySelector('[data-action=delete]').hidden = false;
   deletionChannel.onmessage = () => {
     closeStaleActions();
     refresh();
@@ -1039,7 +1148,7 @@ function closeStaleActions() {
   }
 }
 async function removeFromArchive(ids, dialog) {
-  if (!localClient || !ids.length) return;
+  if (!localClient || !ids.length || ids.some(id => rows.get(id)?.kind === 'bookmark')) return;
   const {deleted} = await send('deleteVisits', {ids});
   dialog?.close();
   deletionPending = true;
@@ -1049,7 +1158,7 @@ async function removeFromArchive(ids, dialog) {
 }
 $('deleteSelected').onclick = () => {
   const ids = [...selected];
-  if (!localClient || !ids.length || ids.some(id => !rows.has(id))) return;
+  if (!localClient || !ids.length || ids.some(id => !rows.has(id) || rows.get(id).kind === 'bookmark')) return;
   deleteIds = ids;
   $('deleteTitle').textContent = '从本机归档删除 ' + countText(ids.length) + '记录？';
   const record = $('deleteRecord');
@@ -1086,8 +1195,9 @@ function cell(text) {
 const csvRow = fields => fields.map(cell).join(',') + '\r\n';
 function csvBatch(batch) {
   return batch.map(r => csvRow([
-    timestamp(r.time), new Date(r.time).toISOString(), r.title, r.url, r.domain,
-    r.device, r.isLocal === false ? 'Edge 同步' : '本机', r.transition, r.id
+    r.time ? timestamp(r.time) : '', r.time ? new Date(r.time).toISOString() : '', r.title, r.url, r.domain,
+    r.device, r.kind === 'bookmark' ? 'Edge 收藏夹' : r.isLocal === false ? 'Edge 同步' : '本机',
+    r.transition, r.kind === 'bookmark' ? '书签' : '历史', r.folder, r.id
   ])).join('');
 }
 let exportJob;
@@ -1095,8 +1205,9 @@ function requestExport(selection) {
   if (!selection && searchTimer) reload();
   const picked = selection ? [...rows.values()].filter(r => selected.has(r.id)) : null;
   exportJob = {picked, filters: {...query}, deletionVersion: status.deletionVersion};
+  const types = scope === 'all' ? '历史和书签' : scopeNames[scope];
   $('exportSummary').textContent = picked ? '导出选中的 ' + countText(picked.length) + '记录。' :
-    Object.keys(exportJob.filters).length ? '导出符合当前筛选条件的全部记录，包括尚未加载的结果。' : '导出本机索引中的全部归档记录。';
+    '导出' + (isFiltered(query) ? '符合当前筛选条件的' : '全部') + types + '，包括尚未加载的结果。';
   $('confirmExport').disabled = false;
   $('exportProgress').hidden = true;
   $('download').showModal();
@@ -1111,7 +1222,7 @@ $('confirmExport').onclick = async () => {
   $('exportProgress').hidden = false;
   $('exportProgress').textContent = '正在读取记录…';
   try {
-    const parts = ['\ufeff', csvRow(['访问时间（本机时区）', 'UTC 时间', '标题', '网址', '域名', '归档设备', '来源', '访问方式', '记录标识'])];
+    const parts = ['\ufeff', csvRow(['访问或收藏时间（本机时区）', 'UTC 时间', '标题', '网址', '域名', '归档设备', '来源', '访问方式', '类型', '书签文件夹', '记录标识'])];
     let next = '', total = 0;
     do {
       const result = job.picked ? {rows: job.picked} :
@@ -1135,7 +1246,7 @@ $('confirmExport').onclick = async () => {
     }
     const url = URL.createObjectURL(new Blob(parts, {type: 'text/csv;charset=utf-8'}));
     const link = el('a');
-    link.download = 'Edge历史归档-' + dayKey(new Date()) + '.csv';
+    link.download = 'Edge历史与书签-' + dayKey(new Date()) + '.csv';
     link.href = url;
     document.body.append(link);
     link.click();

@@ -10,7 +10,7 @@ try {
             & node --check $file.FullName
             if ($LASTEXITCODE -ne 0) { throw "Syntax error in $($file.Name)" }
         }
-        & node --test tests/browser-query.test.mjs tests/records.test.mjs tests/folder-sync.test.mjs
+        & node --test tests/browser-query.test.mjs tests/records.test.mjs tests/folder-sync.test.mjs tests/library.test.mjs
         if ($LASTEXITCODE -ne 0) { throw 'Extension unit tests failed.' }
     }
 

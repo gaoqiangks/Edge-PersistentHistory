@@ -217,7 +217,7 @@ async function snapshot(handle, revision, deviceName, result) {
     result.written += rows.length;
   }
   if (!dir) throw new Error('还没有可备份的归档。');
-  await writeNew(dir,'COMPLETE.txt','Edge 历史归档\n'+result.written+' 条\n');
+  await writeNew(dir,'COMPLETE.txt','Edge历史与书签 · 历史备份\n'+result.written+' 条\n');
   return {...result,path:[handle.name,...path].join('/')};
 }
 

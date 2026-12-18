@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta http-equiv="x-dns-prefetch-control" content="off">
-  <title>历史归档</title>
+  <title>Edge历史与书签</title>
   <link rel="icon" href="icons/toolbar/black-32.png">
   <link rel="stylesheet" href="history.css">
   <link rel="stylesheet" href="appearance.css">
@@ -14,6 +14,8 @@
 <body>
   <svg width="0" height="0" class="symbols" aria-hidden="true" xmlns="http://www.w3.org/2000/svg">
     <defs>
+      <symbol id="i-all" viewBox="0 0 24 24"><rect x="3" y="3" width="7" height="7" rx="1.6"/><rect x="14" y="3" width="7" height="7" rx="1.6"/><rect x="3" y="14" width="7" height="7" rx="1.6"/><rect x="14" y="14" width="7" height="7" rx="1.6"/></symbol>
+      <symbol id="i-bookmark" viewBox="0 0 24 24"><path d="M5 5a2 2 0 0 1 2-2h10a2 2 0 0 1 2 2v16l-7-4.6L5 21Z"/></symbol>
       <symbol id="i-history" viewBox="0 0 24 24"><path d="M3 4v5h5M3.5 9a9 9 0 1 1 .5 7M12 7.5V12l3.2 2.2"/></symbol>
       <symbol id="i-check" viewBox="0 0 24 24"><path d="m5 12 4.5 4.5L19 7"/></symbol>
       <symbol id="i-search" viewBox="0 0 24 24"><circle cx="10.5" cy="10.5" r="7"/><path d="m16 16 5 5"/></symbol>
@@ -50,7 +52,7 @@
   <section id="setup" class="center-screen" hidden aria-labelledby="introTitle">
     <div class="welcome">
       <div class="cover">
-        <div class="brand"><img src="icons/icon128.png" width="34" height="34" alt="">历史归档</div>
+        <div class="brand"><img src="icons/icon128.png" width="34" height="34" alt="">Edge历史与书签</div>
         <svg class="art" aria-hidden="true" viewBox="0 0 360 290" fill="none" xmlns="http://www.w3.org/2000/svg">
           <defs>
             <linearGradient id="folderFill" x1="0" x2="1" y1="0" y2="1"><stop stop-color="#38b1a4"/><stop offset="1" stop-color="#00675f"/></linearGradient>
@@ -83,7 +85,7 @@
         </svg>
         <div class="cover-copy">
           <h2>找回曾经访问过的网页</h2>
-          <p>按标题、网址和日期查找记录。清空 Edge 浏览历史后，你仍能查阅已归档的记录。</p>
+          <p>在同一处搜索历史和书签。清空 Edge 浏览历史后，你仍能查阅已归档的访问记录。</p>
         </div>
       </div>
       <div id="setupForm">
@@ -95,7 +97,7 @@
           <p>可选择空目录或已有的归档目录。扩展会自动合并已有记录并去重。跨设备传输文件需要同步工具。</p>
         </div>
         <div class="privacy"><svg class="icon"><use href="#i-shield"/></svg>
-          <p>访问时间、标题和完整网址（含查询参数）以明文保存在本机。请使用仅自己可访问的专用目录。扩展只读 Edge 历史，不修改收藏夹。</p>
+          <p>访问时间、标题和完整网址（含查询参数）以明文保存在本机。请使用仅自己可访问的专用目录。书签从 Edge 只读获取，不写入历史归档。</p>
         </div>
         <button id="chooseFolder" class="primary" hidden><svg class="icon"><use href="#i-folder"/></svg>选择归档目录</button>
         <button id="retry" class="primary" hidden><svg class="icon"><use href="#i-refresh"/></svg>重新连接</button>
@@ -105,20 +107,25 @@
   </section>
   <div id="app" hidden>
     <button id="scrim" aria-label="关闭侧栏" tabindex="-1" hidden></button>
-    <aside id="sidebar" aria-label="归档导航">
-      <div class="brand"><img src="icons/icon128.png" width="32" height="32" alt="">历史归档
+    <aside id="sidebar" aria-label="历史与书签导航">
+      <div class="brand"><img src="icons/icon128.png" width="32" height="32" alt="">Edge历史与书签
         <button class="square mobile" id="navClose" aria-label="关闭侧栏"><svg class="icon"><use href="#i-close"/></svg></button>
       </div>
+      <nav id="scopes" aria-label="显示内容" hidden>
+        <button data-scope="all" aria-pressed="true"><svg class="icon"><use href="#i-all"/></svg>全部<small id="allCount"></small></button>
+        <button data-scope="bookmarks" aria-pressed="false"><svg class="icon"><use href="#i-bookmark"/></svg>书签<small id="bookmarkCount"></small></button>
+        <button data-scope="history" aria-pressed="false"><svg class="icon"><use href="#i-history"/></svg>历史<small id="historyCount"></small></button>
+      </nav>
       <nav id="periods" aria-label="时间范围">
         <p class="rail-caption">时间范围</p>
-        <button data-period="all" aria-current="true"><svg class="icon"><use href="#i-history"/></svg>全部历史</button>
+        <button data-period="all" aria-current="true"><svg class="icon"><use href="#i-calendar"/></svg>全部时间</button>
         <button data-period="today"><svg class="icon"><use href="#i-day"/></svg>今天</button>
         <button data-period="yesterday"><svg class="icon"><use href="#i-yesterday"/></svg>昨天</button>
         <button data-period="week"><svg class="icon"><use href="#i-week"/></svg>最近 7 天</button>
         <button data-period="month"><svg class="icon"><use href="#i-calendar"/></svg>最近 30 天</button>
         <button data-period="custom" aria-haspopup="dialog"><svg class="icon"><use href="#i-range"/></svg>自定义日期<svg class="icon trail"><use href="#i-right"/></svg></button>
       </nav>
-      <div class="rail-device">
+      <div class="rail-device" id="deviceGroup">
         <label class="rail-caption" for="device">来源设备</label>
         <div class="select-wrap">
           <svg class="icon"><use href="#i-device"/></svg>
@@ -126,6 +133,15 @@
           <svg class="icon"><use href="#i-down"/></svg>
         </div>
         <button id="popular" aria-haspopup="dialog"><svg class="icon"><use href="#i-chart"/></svg>常用网站<svg class="icon trail"><use href="#i-right"/></svg></button>
+      </div>
+      <div class="rail-device" id="bookmarkGroup" hidden>
+        <label class="rail-caption" for="bookmarkFolder">书签文件夹</label>
+        <div class="select-wrap">
+          <svg class="icon"><use href="#i-folder"/></svg>
+          <select id="bookmarkFolder"><option value="">全部文件夹</option></select>
+          <svg class="icon"><use href="#i-down"/></svg>
+        </div>
+        <p class="hint">只读显示 Edge 收藏夹。日期为书签添加时间。</p>
       </div>
       <div class="rail-bottom">
         <button class="state" id="statusButton" aria-haspopup="dialog">
@@ -141,14 +157,16 @@
         <div class="sticky">
           <header>
             <button class="square mobile" id="navOpen" aria-label="打开侧栏" aria-expanded="false" aria-controls="sidebar"><svg class="icon"><use href="#i-menu"/></svg></button>
-            <h1 id="pageTitle">全部历史</h1>
+            <h1 id="pageTitle">全部</h1>
+            <button class="secondary" id="refreshBookmarks" hidden><svg class="icon"><use href="#i-refresh"/></svg>刷新书签</button>
             <button class="secondary" id="rescan" title="重新检查 Edge 历史和归档文件"><svg class="icon"><use href="#i-refresh"/></svg>检查补录</button>
             <button class="primary" id="export" title="导出所有符合当前筛选条件的记录"><svg class="icon"><use href="#i-export"/></svg>导出 CSV</button>
           </header>
-          <div class="search-tools" role="search" aria-label="搜索历史记录">
+          <div id="mobileScopes" role="group" aria-label="显示内容" hidden></div>
+          <div class="search-tools" role="search" aria-label="搜索历史与书签">
             <div class="search-box">
               <svg class="icon"><use href="#i-search"/></svg>
-              <input type="search" id="search" placeholder="搜索网页标题、网址或域名" aria-label="搜索历史记录" aria-describedby="searchHint" aria-errormessage="searchError" spellcheck="false" autocomplete="off" autocapitalize="off" maxlength="65536">
+              <input type="search" id="search" placeholder="搜索网页标题、网址或域名" aria-label="搜索历史与书签" aria-describedby="searchHint" aria-errormessage="searchError" spellcheck="false" autocomplete="off" autocapitalize="off" maxlength="65536">
               <kbd id="keyHint">/</kbd>
             </div>
             <div id="modes" role="group" aria-label="搜索模式">
@@ -167,6 +185,7 @@
             <div id="clauses"></div>
             <button class="chip" id="timeChip" hidden><span></span><svg class="icon"><use href="#i-close"/></svg></button>
             <button class="chip" id="deviceChip" hidden><span></span><svg class="icon"><use href="#i-close"/></svg></button>
+            <button class="chip" id="folderChip" hidden><span></span><svg class="icon"><use href="#i-close"/></svg></button>
             <button class="chip" id="siteChip" hidden><span></span><svg class="icon"><use href="#i-close"/></svg></button>
             <button id="resetFilters" class="text-action">清除筛选</button>
           </div>
@@ -176,6 +195,9 @@
               <button id="snoozeFolder" class="text-action" hidden>24 小时后提醒</button>
               <button id="reconnect" class="text-action">重试</button>
             </div>
+          </div>
+          <div class="notice" id="bookmarkWarning" role="alert" hidden>
+            <span></span><button class="text-action" id="retryBookmarks">重试</button>
           </div>
           <div id="bulk" role="group" aria-label="批量操作">
             <input type="checkbox" id="selectLoaded" title="全选已加载的记录" aria-label="全选已加载的记录" disabled>
@@ -189,7 +211,7 @@
         <section id="intro" aria-label="自动归档说明" hidden>
           <svg class="icon"><use href="#i-shield"/></svg>
           <div>
-            <p><strong>已开启本机自动归档。</strong>访问时间、标题和完整网址以明文保存在此扩展中。卸载扩展或删除浏览器配置会丢失本机归档。<span id="syncIntro"></span></p>
+            <p><strong>已开启本机历史归档。</strong>访问时间、标题和完整网址以明文保存在此扩展中。书签从 Edge 只读获取，不写入归档。卸载扩展或删除浏览器配置会丢失本机归档。<span id="syncIntro"></span></p>
             <div class="intro-actions">
               <button id="introFolder" class="text-action">选择归档目录</button>
               <button id="introPreferences" class="text-action" aria-haspopup="dialog">归档设置</button>
@@ -198,7 +220,7 @@
           </div>
           <button id="dismissIntro" class="square" aria-label="关闭自动归档说明" title="不再显示"><svg class="icon"><use href="#i-close"/></svg></button>
         </section>
-        <div id="results" aria-label="历史记录"></div>
+        <div id="results" aria-label="历史和书签"></div>
         <div class="empty" id="empty" hidden>
           <svg class="icon"><use href="#i-search"/></svg>
           <h2 id="emptyTitle"></h2>
@@ -249,7 +271,7 @@
       <h3>正则表达式</h3>
       <p class="hint">使用 JavaScript 正则语法，直接输入表达式，无需首尾斜杠。最多 1024 个字符。搜索框会忽略开头的空格，要在表达式开头匹配空格可用 <code>\x20</code>。用 <code>\.pdf$</code> 查找以 .pdf 结尾的记录，开头加 <code>(?-i)</code> 可区分大小写。</p>
       <h3>在结果中搜索</h3>
-      <p class="hint">先搜索，再点击“在结果中搜索”固定当前条件。新条件可使用其他模式。最多叠加 8 个条件，记录须全部满足。含模糊搜索时按相关度排列，其他搜索按访问时间倒序排列。</p>
+      <p class="hint">先搜索，再点击“在结果中搜索”固定当前条件。新条件可使用其他模式。最多叠加 8 个条件，记录须全部满足。含模糊搜索时按相关度排列，其他搜索按时间倒序排列。历史使用访问时间，书签使用添加时间。</p>
     </div>
   </dialog>
   <dialog id="sites" aria-labelledby="sitesTitle">
@@ -331,7 +353,7 @@
               <output id="dateTimePreview" for="dateFormat timeFormat dateTimeInline" aria-label="访问时间预览"></output>
               <label><input type="checkbox" id="dateTimeInline">日期和时间并排显示</label>
             </div>
-            <p class="hint">按本地时区显示访问时间。更改后自动保存，不影响导出格式。</p>
+            <p class="hint">按本地时区显示访问时间和书签添加时间。更改后自动保存，不影响导出格式。</p>
           </section>
           <label for="delayInput">实时搜索延迟</label>
           <div class="delay-row">
@@ -389,7 +411,7 @@
     <div class="dialog-head"><h2 id="downloadTitle">导出 CSV</h2><button class="square" data-close aria-label="关闭"><svg class="icon"><use href="#i-close"/></svg></button></div>
     <div class="dialog-body">
       <p id="exportSummary"></p>
-      <p class="hint">文件包含完整网址和访问时间，请妥善保存。</p>
+      <p class="hint">文件包含完整网址和日期时间。导出书签还包括所在文件夹，请妥善保存。</p>
       <p id="exportProgress" role="status" hidden></p>
     </div>
     <footer><button class="secondary" data-close>取消</button><button class="primary" id="confirmExport">开始导出</button></footer>

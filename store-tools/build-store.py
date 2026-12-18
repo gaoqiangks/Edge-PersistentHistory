@@ -14,7 +14,7 @@ def data(obj):
 parts={}
 for file in ['history.css','background.js','queue.js','records.js','history.html','history.js',
              'theme.js','toolbar.js','appearance.js','appearance.css','offscreen.html','offscreen.js',
-             'archive-db.js','browser-client.js','folder-sync.js','query.js','search-worker.js']:
+             'archive-db.js','browser-client.js','folder-sync.js','library.js','query.js','search-worker.js']:
     parts[file]=(src/file).read_text(encoding='utf-8').encode()
 for size in [16,24,32,48,128]:
     name=f'icons/icon{size}.png'
@@ -38,7 +38,10 @@ assert len(cfg['short'])<=132 and len(cfg['terms'])<=7 and max(map(len,cfg['term
 assert sum(len(w.split()) for w in cfg['terms'])<=21
 for file,b in parts.items():
     if file.endswith('.png'): continue
-    assert not re.search(rb'(?i)users[\\/]|(?:^|[\s"\x27])[a-z]:[\\/]|localhost|127\.0\.0\.1|\.jsonl["\x27]\s*:|fcldlcdnockfdfciplnoiogfpebgemic|https?://(?!www\.w3\.org/|\x27 \+ domain)|\bfetch\s*\(|XMLHttpRequest|history\.(delete|addUrl)|chrome\.bookmarks|nativeMessaging|connectNative|\.exe\b',b),file
+    assert not re.search(rb'(?i)users[\\/]|(?:^|[\s"\x27])[a-z]:[\\/]|localhost|127\.0\.0\.1|\.jsonl["\x27]\s*:|fcldlcdnockfdfciplnoiogfpebgemic|https?://(?!www\.w3\.org/|\x27 \+ domain)|\bfetch\s*\(|XMLHttpRequest|history\.(delete|addUrl)|nativeMessaging|connectNative|\.exe\b',b),file
+    if b'chrome.bookmarks' in b:
+        assert file=='browser-client.js'
+        assert not re.search(rb'chrome\.bookmarks(?!\)|\.(?:getTree\(|on\w+\??\.addListener\())',b)
 with ZipFile(package,'w') as z:
     for file in sorted(parts):
         info=ZipInfo(file,(2026,12,16,0,0,0))
@@ -54,7 +57,7 @@ print(package.name,len(parts),'files',package.stat().st_size,'bytes SHA256',dige
 
 # Only the unpacked build carries our stable developer public key. The store
 # assigns its own ID and the two variants have separate databases.
-offline=base/'release'/f'Edge历史归档-{version}.zip'
+offline=base/'release'/f'Edge历史与书签-{version}.zip'
 offline.parent.mkdir(exist_ok=True)
 local_parts={k:v for k,v in parts.items() if not k.startswith('_locales/')}
 local_parts['manifest.json']=(src/'manifest.json').read_bytes()
