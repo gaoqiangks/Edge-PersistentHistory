@@ -33,6 +33,15 @@ async function create(ctx, sw, expected, url) {
   if (typeof expected==='string' && expected.endsWith('/history.html')) {
     await page.waitForSelector('#app:visible',{timeout:10000});
     assert.equal(await page.title(),'Edge历史与书签');
+    // This checks the DOM focus target; headless Edge cannot test its address bar.
+    assert.equal(await page.evaluate(()=>document.activeElement.id),'search');
+    await page.keyboard.type('query');
+    assert.equal(await page.inputValue('#search'),'query');
+    await page.fill('#search','');
+    await page.focus('#device');
+    await page.evaluate(()=>document.dispatchEvent(new Event('visibilitychange')));
+    await pause(250);
+    assert.equal(await page.evaluate(()=>document.activeElement.id),'device');
   } else {
     // Guard against a delayed navigation after the initial commit.
     await pause(350);

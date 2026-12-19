@@ -81,6 +81,7 @@ export async function openLibraryTab(ctx, sw) {
   assert.equal(page.url(),new URL('history.html',sw.url()).href);
   assert.equal(await page.title(),'Edge历史与书签');
   assert.equal(ctx.pages().length,before+1);
+  assert.equal(await page.evaluate(()=>document.activeElement.id),'search');
   const state=await page.evaluate(()=>chrome.runtime.sendMessage({op:'status'}));
   assert.ok(state.ok && state.connected);
   return page;

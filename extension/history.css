@@ -257,6 +257,8 @@ header h1 { flex: 1 }
 #search::-webkit-search-cancel-button { cursor: pointer }
 kbd { font: 13px/22px Consolas, monospace; text-align: center; flex: 0 0 24px; border: 1px solid var(--border); border-radius: 5px; background: #f9fbfb }
 .search-box:focus-within kbd { display: none }
+.search-box:has(.focus-hint) { border-color: var(--control-border); box-shadow: none }
+#keyHint.focus-hint { display: inline-block; flex-basis: auto; white-space: nowrap; padding-inline: 6px }
 #modes {
   display: flex; align-items: stretch; background: #f0f5f5; gap: 2px;
   border: 1px solid #e5eded; border-radius: 11px; padding: 4px;

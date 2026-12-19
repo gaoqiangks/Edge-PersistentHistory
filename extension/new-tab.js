@@ -22,7 +22,12 @@ export async function handleNewTab(api, page, tab) {
     if (!await enabled(api)) return;
     current = await api.tabs.get(tab.id);
   }
-  if (current.incognito || current.discarded || !nativePage.test(current.pendingUrl || current.url)) return;
+  if (current.incognito || current.discarded) return;
+  const target = current.pendingUrl || current.url;
+  // A native Edge tab may switch to its built-in offline document while
+  // the optional permission check runs. Never match web URLs here.
+  const offline = nativePage.test(initial) && target === 'chrome-search://local-ntp/local-ntp.html';
+  if (!nativePage.test(target) && !offline) return;
   await api.tabs.update(tab.id, {url:page});
 }
 

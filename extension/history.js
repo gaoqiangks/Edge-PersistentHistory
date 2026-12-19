@@ -193,6 +193,7 @@ async function refresh(force = false) {
       (changed && !selected.size && !menuRow && scrollY < 60 && !busy && !searchTimer && !composing)) {
     reload();
   }
+  if (!previous && localClient) focusSearchOnOpen();
   schedulePoll();
 }
 $('retry').onclick = () => act($('retry'), () => refresh(true));
@@ -775,6 +776,37 @@ function handleInput() {
 // Edge can deliver the final input with isComposing=true, then only
 // compositionend. Assigning .oncompositionend doesn't register a listener.
 const searchBox = $('search');
+
+// The search input lives in #app, which stays hidden until the first status
+// reply. Focus it once on first display, never during later archive refreshes.
+function focusSearchOnOpen() {
+  if (document.hidden) {
+    document.addEventListener('visibilitychange', focusSearchOnOpen, {once:true});
+    return;
+  }
+  if (document.activeElement !== document.body || searchBox.value || composing ||
+      $('app').hidden || $('content').inert || document.querySelector('dialog[open]')) return;
+  searchBox.focus({preventScroll:true});
+
+  // Edge can keep keyboard focus in the address bar even though the input
+  // is the active element in the document. Let the user transfer focus.
+  if (document.hasFocus() || document.activeElement !== searchBox ||
+      !(navigator.userAgentData?.platform === 'Windows' || navigator.platform === 'Win32')) return;
+  const hint = $('keyHint');
+  hint.textContent = 'Ctrl+F6';
+  hint.title = '地址栏选中时，按 Ctrl+F6 进入搜索框';
+  hint.classList.add('focus-hint');
+  function dismiss() {
+    window.removeEventListener('focus', dismiss);
+    searchBox.removeEventListener('blur', dismiss);
+    hint.textContent = '/';
+    hint.removeAttribute('title');
+    hint.classList.remove('focus-hint');
+  }
+  window.addEventListener('focus', dismiss);
+  searchBox.addEventListener('blur', dismiss);
+}
+
 function finishComposition() {
   if (!composing) return;
   composing = false;

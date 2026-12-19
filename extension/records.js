@@ -32,7 +32,8 @@ export function normalizeSettings(input, old) {
 export function allowUrl(url, exclude) {
   if (typeof url !== 'string' || !url) return false;
   // Edge can report the browser alias instead of the extension page URL.
-  if (/^(?:edge|chrome):\/\/(?:newtab|new-tab-page)(?:[/?#]|$)/i.test(url)) return false;
+  if (/^(?:edge|chrome):\/\/(?:newtab|new-tab-page)(?:[/?#]|$)/i.test(url) ||
+      url === 'chrome-search://local-ntp/local-ntp.html') return false;
   if (!exclude) return true;
   try {
     const host = new URL(url).hostname.replace(/\.$/, '');

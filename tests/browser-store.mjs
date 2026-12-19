@@ -190,7 +190,8 @@ try{
   await page.click('#dismissIntro');
   console.log('PASS store ZIP opens on usable search UI; preexisting visits imported with no helper or folder');
   const fresh=await openLibraryTab(ctx,sw);
-  await fresh.fill('#search','alpha');
+  await fresh.keyboard.type('alpha');
+  assert.equal(await fresh.inputValue('#search'),'alpha');
   await fresh.press('#search','Enter');
   await fresh.waitForSelector('.entry .matched');
   assert.equal(await fresh.locator('.entry').count(),2);

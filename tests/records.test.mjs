@@ -25,7 +25,8 @@ test('stable identity per visit, profile and URL, independent of mutable metadat
   assert.match(a.id,/^[0-9a-f]{64}$/);
 });
 test('the browser new-tab aliases are not visits, including during rescans',()=>{
-  for (const url of ['edge://newtab/', 'chrome://newtab', 'edge://new-tab-page/#tab', 'chrome://newtab/?x']) {
+  for (const url of ['edge://newtab/', 'chrome://newtab', 'edge://new-tab-page/#tab', 'chrome://newtab/?x',
+    'chrome-search://local-ntp/local-ntp.html']) {
     assert.equal(allowUrl(url,''),false);
   }
   for (const url of ['https://newtab.example/', 'https://example.org/?to=edge://newtab/', 'edge://settings/']) {
@@ -70,6 +71,17 @@ test('new tab needs an explicit choice and permission, released on disable or re
   prefs.openNewTab=true;
   await open(tab);
   assert.equal(changes.length,1);
+});
+test('only a native new tab may continue to the built-in offline new tab page',async()=>{
+  const {api,open,changes}=tabFixture();
+  await setNewTabEnabled(api,true);
+  const offline='chrome-search://local-ntp/local-ntp.html';
+  api.tabs.get=async()=>({pendingUrl:offline});
+  await open({pendingUrl:offline});
+  await open({});
+  assert.deepEqual(changes,[]);
+  await open({pendingUrl:'edge://newtab/'});
+  assert.deepEqual(changes,[{id:2,url:'extension-page'}]);
 });
 test('new tab leaves links, internal pages, private tabs and already navigated tabs alone',async()=>{
   const {api,open,seen,changes}=tabFixture();
