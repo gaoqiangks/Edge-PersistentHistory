@@ -24,6 +24,26 @@ const status = async page=>{
   assert.ok(s.configured && s.enabled && s.connected && !s.root);
 };
 const styleRadio='input[type=radio][name=toolbarStyle]';
+const themeRadio='#archiveTheme input[type=radio][name=archiveTheme]';
+const chooseTheme=(page,mode)=>page.click('#archiveTheme label:has(input[value="'+mode+'"])');
+async function checkPageTheme(page,mode,scheme){
+  await page.waitForFunction(({mode,scheme,themeRadio})=>
+    document.querySelector(themeRadio+':checked')?.value===mode &&
+    document.querySelector('#pageThemeQuick')?.value===mode && document.documentElement.dataset.theme===scheme,
+    {mode,scheme,themeRadio},{timeout:8000,polling:80});
+  const colors=await page.evaluate(()=>Object.fromEntries(
+    ['html','#sidebar','#search','#preferences','#menu'].map(selector=>{
+      const style=getComputedStyle(document.querySelector(selector));
+      return [selector,[style.colorScheme,style.backgroundColor]];
+    })
+  ));
+  for(const [selector,[actual,background]] of Object.entries(colors)){
+    assert.equal(actual,scheme,selector+' color scheme');
+    const rgb=background.match(/^rgb\((\d+), (\d+), (\d+)\)$/);
+    assert.ok(rgb && rgb.slice(1).every(x=>scheme==='light'?Number(x)>190:Number(x)<100),
+      selector+' expected a '+scheme+' background, got '+background);
+  }
+}
 const icon=(style,ink,size)=>'icons/toolbar/'+(style==='archive'?'':style+'-')+ink+'-'+size+'.png';
 async function checkToolbar(sw,count,style,ink){
   const paths=await until(()=>sw.evaluate(({n,first})=>self.themeLog.slice(n).find(p=>p[16]===first),
@@ -84,7 +104,8 @@ try {
   target=new URL('history.html',sw.url()).href;
   const page=await until(()=>ctx.pages().find(p=>p.url()===target),'install UI');
   await status(page);
-  assert.equal(await page.inputValue('#archiveTheme'),'auto');
+  assert.equal(await page.inputValue(themeRadio+':checked'),'auto');
+  assert.deepEqual(await page.locator(themeRadio).evaluateAll(inputs=>inputs.map(i=>i.value).sort()),['auto','dark','light']);
   assert.equal(await page.inputValue('#toolbarTone'),'auto');
   assert.equal(await page.inputValue(styleRadio+':checked'),'archive');
   const media=await emulatedMedia(ctx,new URL('offscreen.html',sw.url()).href);
@@ -108,8 +129,32 @@ try {
   const settings=await ctx.newPage();
   await settings.goto(target);
   await status(settings);
-  await settings.selectOption('#archiveTheme','dark');
+  await settings.selectOption('#toolbarTone','white');
+  await settings.emulateMedia({colorScheme:'dark'});
+  await checkPageTheme(settings,'auto','dark');
+  const other=await ctx.newPage();
+  await other.emulateMedia({colorScheme:'dark'});
+  await other.goto(target);
+  await status(other);
+  await settings.bringToFront();
+  await chooseTheme(settings,'light');
+  await checkPageTheme(settings,'light','light');
+  await checkPageTheme(other,'light','light');
+  await other.close();
+  await settings.reload();
+  await status(settings);
+  await checkPageTheme(settings,'light','light');
+  assert.equal(await settings.getAttribute('#iconSample','data-color'),'white');
+  await settings.click('#preferences footer [data-close]');
+  await settings.selectOption('#pageThemeQuick','auto');
+  await status(settings);
+  await checkPageTheme(settings,'auto','dark');
+  await settings.emulateMedia({colorScheme:'light'});
+  await checkPageTheme(settings,'auto','light');
+  await chooseTheme(settings,'dark');
   await settings.selectOption('#toolbarTone','black');
+  await checkPageTheme(settings,'dark','dark');
+  console.log('PASS manual page themes override system, synchronize across tabs and persist independently of toolbar ink');
   await until(()=>sw.evaluate(async()=>{
     const prefs=await chrome.storage.local.get(['archiveTheme','toolbarTone']);
     return prefs.archiveTheme==='dark' && prefs.toolbarTone==='black' &&
@@ -128,7 +173,7 @@ try {
   await status(page);
   await page.waitForFunction(()=>document.documentElement.dataset.theme==='dark' &&
     document.getElementById('iconSample').dataset.color==='black');
-  assert.equal(await page.inputValue('#archiveTheme'),'dark');
+  await checkPageTheme(page,'dark','dark');
   assert.equal(await page.inputValue('#toolbarTone'),'black');
   await checkDarkPage(page,'classic');
   const sw=await worker(ctx);

@@ -7,14 +7,19 @@ const prefs = {...themeDefaults};
 const keys = Object.keys(prefs);
 const favicon = document.querySelector('link[rel="icon"]');
 const choices = document.querySelectorAll('input[name="toolbarStyle"]');
+const themes = document.querySelectorAll('input[name="archiveTheme"]');
 
 function paint() {
   const {theme, tone, style, effective, icon} = appearance(prefs, scheme.matches);
   document.documentElement.dataset.theme = effective;
-  ui('archiveTheme').value = theme;
+  ui('pageThemeQuick').value = theme;
+  for (const radio of themes) radio.checked = radio.value === theme;
   ui('toolbarTone').value = tone;
   const color = icon === 'white' ? '白色' : '黑色';
   const themeName = effective === 'dark' ? '深色' : '浅色';
+  ui('themeHint').textContent = theme === 'auto'
+    ? '当前为' + themeName + '，系统切换明暗时页面会自动更新。'
+    : '页面已固定为' + themeName + '，不随系统切换。';
   const sample = ui('iconSample');
   sample.dataset.color = icon;
   sample.querySelector('img').src = iconPath(icon, 48, style);
@@ -29,14 +34,11 @@ function paint() {
     if (choice.checked) sample.title = label.textContent + ' · ' + color;
   }
   ui('appearanceHint').textContent = storage
-    ? '当前为' + themeName + '主题，工具栏图标为' + color + '。更改后自动保存。'
+    ? '工具栏图标当前为' + color + '。更改后自动保存。'
     : '当前为' + themeName + '主题。体验页的设置仅在本机生效。';
 }
 
-scheme.addEventListener('change', () => {
-  if (prefs.archiveTheme === 'auto') paint();
-});
-paint();
+scheme.addEventListener('change', paint);
 if (storage) {
   chrome.storage.onChanged.addListener((changes, area) => {
     if (area !== 'local' || !keys.some(key => key in changes)) return;
@@ -45,7 +47,7 @@ if (storage) {
     }
     paint();
   });
-  Object.assign(prefs, await storage.get(themeDefaults));
+  try { Object.assign(prefs, await storage.get(themeDefaults)); } catch { /* use defaults */ }
 } else {
   // Only the standalone search preview uses ordinary local storage.
   ui('iconChoice').hidden = true;
@@ -54,16 +56,18 @@ if (storage) {
   } catch {}
 }
 paint();
-for (const key of keys) {
-  ui(key).addEventListener('change', async event => {
-    const value = event.target.value;
-    prefs[key] = value;
-    paint();
-    try {
-      if (storage) await storage.set({[key]:value});
-      else localStorage.setItem(key, value);
-    } catch {
-      ui('appearanceHint').textContent = '无法保存外观设置，请刷新页面后重试。';
-    }
-  });
+async function save(key, value) {
+  prefs[key] = value;
+  paint();
+  try {
+    if (storage) await storage.set({[key]:value});
+    else localStorage.setItem(key, value);
+  } catch {
+    ui(key === 'archiveTheme' ? 'themeHint' : 'appearanceHint').textContent =
+      '无法保存外观设置，请刷新页面后重试。';
+  }
 }
+for (const key of keys) {
+  ui(key).addEventListener('change', event => save(key, event.target.value));
+}
+ui('pageThemeQuick').addEventListener('change', event => save('archiveTheme',event.target.value));

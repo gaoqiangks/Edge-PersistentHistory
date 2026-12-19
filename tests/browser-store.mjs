@@ -207,8 +207,20 @@ try{
   const readEdge=()=>page.evaluate(url=>chrome.history.getVisits({url}),base+'/alpha');
   const before=await readEdge();
   assert.equal(before.length,2);
+  await page.emulateMedia({colorScheme:'light'});
+  await page.waitForFunction(()=>document.documentElement.dataset.theme==='light');
+  await page.mouse.move(0,0);
+  const entryColors=()=>page.locator('.entry').first().evaluate(row=>[
+    getComputedStyle(row.querySelector('.record-title')).color,
+    getComputedStyle(row.querySelector('.record-url')).color,
+    getComputedStyle(row.closest('.day-list')).borderTopColor
+  ]);
+  const lightEntry=await entryColors();
   await page.click('#settings');
-  await page.selectOption('#archiveTheme','dark');
+  await page.click('#archiveTheme label:has(input[value=dark])');
+  await page.waitForFunction(()=>document.documentElement.dataset.theme==='dark');
+  const darkEntry=await entryColors();
+  assert.ok(darkEntry.every((color,i)=>color!==lightEntry[i]),'History titles, URLs and list borders switch themes');
   await page.selectOption('#dateFormat','DD/MM/YYYY');
   await page.selectOption('#timeFormat','hh:mm A');
   await page.check('#dateTimeInline');
@@ -239,6 +251,7 @@ try{
   assert.equal(await page.inputValue('#highlightColor'),'#9fddff');
   assert.equal(await page.inputValue('#delayInput'),'140');
   assert.equal(await page.locator('html').getAttribute('data-theme'),'dark');
+  assert.deepEqual(await entryColors(),darkEntry);
   await checkVisitTimes(page,true);
   await page.fill('#search','/apa');
   await page.press('#search','Enter');

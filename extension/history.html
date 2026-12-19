@@ -17,6 +17,28 @@
       <symbol id="i-all" viewBox="0 0 24 24"><rect x="3" y="3" width="7" height="7" rx="1.6"/><rect x="14" y="3" width="7" height="7" rx="1.6"/><rect x="3" y="14" width="7" height="7" rx="1.6"/><rect x="14" y="14" width="7" height="7" rx="1.6"/></symbol>
       <symbol id="i-bookmark" viewBox="0 0 24 24"><path d="M5 5a2 2 0 0 1 2-2h10a2 2 0 0 1 2 2v16l-7-4.6L5 21Z"/></symbol>
       <symbol id="i-history" viewBox="0 0 24 24"><path d="M3 4v5h5M3.5 9a9 9 0 1 1 .5 7M12 7.5V12l3.2 2.2"/></symbol>
+      <symbol id="i-theme" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 3a9 9 0 0 0 0 18Z" fill="currentColor" stroke="none"/></symbol>
+      <symbol id="page-sample" viewBox="0 0 144 54" preserveAspectRatio="none">
+        <rect width="144" height="54" fill="var(--paper)"/>
+        <rect width="38" height="54" fill="var(--rail-bg)"/>
+        <g fill="var(--sample-text)">
+          <rect x="7" y="8" width="23" height="4" rx="2"/>
+          <rect x="46" y="8" width="25" height="4" rx="2"/>
+        </g>
+        <g fill="var(--sample-accent)">
+          <rect x="5" y="18" width="28" height="8" rx="2"/>
+          <rect x="117" y="6" width="19" height="8" rx="2"/>
+        </g>
+        <g fill="var(--sample-line)">
+          <rect x="8" y="32" width="20" height="3" rx="1.5"/>
+          <rect x="8" y="42" width="15" height="3" rx="1.5"/>
+          <rect x="46" y="18" width="90" height="8" rx="3" opacity=".55"/>
+          <rect x="46" y="31" width="7" height="7" rx="2"/>
+          <rect x="58" y="33" width="65" height="3" rx="1.5"/>
+          <rect x="46" y="42" width="7" height="7" rx="2"/>
+          <rect x="58" y="44" width="49" height="3" rx="1.5"/>
+        </g>
+      </symbol>
       <symbol id="i-check" viewBox="0 0 24 24"><path d="m5 12 4.5 4.5L19 7"/></symbol>
       <symbol id="i-search" viewBox="0 0 24 24"><circle cx="10.5" cy="10.5" r="7"/><path d="m16 16 5 5"/></symbol>
       <symbol id="i-refresh" viewBox="0 0 24 24"><path d="M20.5 3.5v6h-6m-11 11v-6h6M3.6 10a8.6 8.6 0 0 1 16.7-1M3.7 15a8.6 8.6 0 0 0 16.7-1"/></symbol>
@@ -149,6 +171,15 @@
           <small id="stateInfo"></small>
           <small id="stateTotal"></small>
         </button>
+        <label class="rail-theme" for="pageThemeQuick">
+          <svg class="icon" aria-hidden="true"><use href="#i-theme"/></svg>页面主题
+          <select id="pageThemeQuick">
+            <option value="light">浅色</option>
+            <option value="dark">深色</option>
+            <option value="auto" selected>跟随系统</option>
+          </select>
+          <svg class="icon trail" aria-hidden="true"><use href="#i-down"/></svg>
+        </label>
         <button id="settings" aria-haspopup="dialog"><svg class="icon"><use href="#i-settings"/></svg>归档设置</button>
       </div>
     </aside>
@@ -308,26 +339,34 @@
           <p class="hint" id="newTabHint">默认关闭。开启时需允许标签页权限，用于识别新建的空白标签页。新标签会显示最近的记录，打开指定网址不受影响。</p>
           <p class="hint" id="newTabStatus" role="status"></p>
         </section>
-        <section id="appearance" aria-label="主题和图标">
-          <div class="appearance-options">
-            <div>
-              <label for="archiveTheme">主题</label>
-              <select id="archiveTheme">
-                <option value="auto">跟随系统</option>
-                <option value="light">浅色</option>
-                <option value="dark">深色</option>
-              </select>
+        <section id="appearance" aria-label="页面外观和工具栏图标">
+          <fieldset id="archiveTheme" aria-describedby="themeHint">
+            <legend>页面主题</legend>
+            <div class="theme-options">
+              <label>
+                <span class="theme-sample" aria-hidden="true"><svg><use href="#page-sample"/></svg></span>
+                <input name="archiveTheme" type="radio" value="light">浅色
+              </label>
+              <label>
+                <span class="theme-sample" aria-hidden="true"><svg class="sample-dark"><use href="#page-sample"/></svg></span>
+                <input name="archiveTheme" type="radio" value="dark">深色
+              </label>
+              <label>
+                <span class="theme-sample" aria-hidden="true"><svg><use href="#page-sample"/></svg><svg class="sample-dark"><use href="#page-sample"/></svg></span>
+                <input name="archiveTheme" type="radio" value="auto" checked>跟随系统
+              </label>
             </div>
-            <div id="iconChoice">
-              <label for="toolbarTone">工具栏图标颜色</label>
-              <div class="tone-row">
-                <select id="toolbarTone">
-                  <option value="auto">跟随主题</option>
-                  <option value="black">始终黑色</option>
-                  <option value="white">始终白色</option>
-                </select>
-                <span id="iconSample"><img width="24" height="24" alt=""></span>
-              </div>
+            <p class="hint" id="themeHint" role="status"></p>
+          </fieldset>
+          <div id="iconChoice">
+            <label for="toolbarTone">工具栏图标颜色</label>
+            <div class="tone-row">
+              <select id="toolbarTone">
+                <option value="auto">跟随页面主题</option>
+                <option value="black">始终黑色</option>
+                <option value="white">始终白色</option>
+              </select>
+              <span id="iconSample"><img width="24" height="24" alt=""></span>
             </div>
           </div>
           <fieldset id="toolbarStyle">
