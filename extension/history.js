@@ -772,13 +772,26 @@ function handleInput() {
   $('keyHint').hidden = !!$('search').value;
   if (!composing) queueSearch();
 }
-$('search').oncompositionstart = () => { composing = true; handleInput(); };
-$('search').oncompositionend = () => { composing = false; handleInput(); };
-$('search').oninput = event => {
-  if (event.isComposing) composing = true;
+// Edge can deliver the final input with isComposing=true, then only
+// compositionend. Assigning .oncompositionend doesn't register a listener.
+const searchBox = $('search');
+function finishComposition() {
+  if (!composing) return;
+  composing = false;
   handleInput();
-};
-$('search').onkeydown = event => {
+}
+searchBox.addEventListener('compositionstart', () => {
+  composing = true;
+  handleInput();
+});
+searchBox.addEventListener('compositionend', finishComposition);
+searchBox.addEventListener('blur', finishComposition);
+searchBox.addEventListener('input', event => {
+  // Also recover if composition ended without a final composition event.
+  composing = event.isComposing === true;
+  handleInput();
+});
+searchBox.onkeydown = event => {
   if (!composing && !event.isComposing && event.keyCode !== 229 && event.key === 'Enter') {
     event.preventDefault();
     reload();

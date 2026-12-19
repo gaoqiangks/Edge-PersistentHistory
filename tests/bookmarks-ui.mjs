@@ -3,6 +3,7 @@
 import {strict as assert} from 'node:assert';
 import {readFileSync} from 'node:fs';
 import {createServer} from 'node:http';
+import {setTimeout as pause} from 'node:timers/promises';
 import {desktop,openLibraryTab} from './desktop.mjs';
 
 const {launch}=desktop('bookmarks');
@@ -15,7 +16,7 @@ const server=createServer((_req,res)=>{
 await new Promise(done=>server.listen(0,host,done));
 const origin='http://'+host+':'+server.address().port;
 const shared=origin+'/stars', separate=origin+'/sky';
-const first='星轨观测手册', second='星轨课程收藏', third='夜空摄影图鉴', visit='星轨历史记录';
+const first='财务处', second='星轨课程收藏', third='夜空摄影图鉴', visit='财务报销平台';
 const bookmarks=[first,second,third], all=[...bookmarks,visit];
 const errors=[];
 try {
@@ -96,6 +97,42 @@ try {
     }
   };
   await pressed('all');
+  // Let Chromium produce the IME event sequence. fill() alone never exercises
+  // the final composing input followed by compositionend without another input.
+  await results(all);
+  await page.bringToFront();
+  await page.focus('#search');
+  const ime = await ctx.newCDPSession(page);
+  await ime.send('Input.imeSetComposition',{text:'caiwu',selectionStart:5,selectionEnd:5});
+  await pause(620); // longer than the 500 ms debounce
+  assert.equal(await page.inputValue('#search'),'caiwu');
+  assert.equal(await rows.count(),all.length);
+  assert.ok(await page.isDisabled('#refine'));
+  await ime.send('Input.insertText',{text:'财务'});
+  await ime.detach();
+  await results([first,visit]); // no Enter after committing the candidates
+  assert.equal(await page.inputValue('#search'),'财务');
+  assert.ok(await page.isEnabled('#refine'));
+  assert.deepEqual(await rows.locator('.record-title mark').allTextContents(),['财务','财务']);
+  await search('财务报销',[visit]);
+  await search('',all);
+
+  // A cancelled composition can lose its end event. Both a plain input
+  // and losing focus must recover without requiring a page reload.
+  for (const action of ['input','blur']) {
+    await page.focus('#search');
+    await page.evaluate(action=>{
+      const input=document.getElementById('search');
+      input.dispatchEvent(new CompositionEvent('compositionstart'));
+      input.value='财务';
+      input.dispatchEvent(new InputEvent('input',{isComposing:true}));
+      if (action==='blur') input.blur();
+      else input.dispatchEvent(new InputEvent('input',{isComposing:false}));
+    },action);
+    await results([first,visit]);
+    await search('',all);
+  }
+  console.log('PASS Chinese IME preedit, committed search without Enter, highlights, input and blur recovery');
   await page.click('[data-mode=exact]');
   await search(host,all);
   assert.equal(new Set(await rows.evaluateAll(nodes=>nodes.map(n=>n.dataset.id))).size,4);
