@@ -114,7 +114,7 @@ test('bookmark-only searches use an exact folder path, never the archive or subf
   assert.deepEqual(await collect({scope:'history',folder}),[a,c]);
 });
 
-test('ranked pages, exact and regex refinement, highlights and CSV agree across sources',async()=>{
+test('ranked pages, whole-word and regex refinement, highlights and CSV agree across sources',async()=>{
   const {collect,lookups} = fixture();
   const mixed = {clauses:[{mode:'exact',q:'papers.test'},{mode:'fuzzy',q:'gsch'}],
     mode:'regex',q:'\\.pdf$',limit:2};
@@ -125,9 +125,11 @@ test('ranked pages, exact and regex refinement, highlights and CSV agree across 
   assert.deepEqual(hits.map(r=>r.id),csv.map(r=>r.id));
   for (const hit of hits) {
     assert.ok(hit.highlights.title.length);
-    assert.deepEqual(hit.highlights.url,[[url.length-4,4]]);
+    assert.deepEqual(hit.highlights.url,[[url.indexOf('papers.test'),'papers.test'.length],[url.length-4,4]]);
   }
   assert.deepEqual(await collect({mode:'exact',q:'gsch'}),[b10,c,b3]);
+  assert.deepEqual(await collect({mode:'exact',q:'sch go pap',limit:1}),[a,b2]);
+  assert.deepEqual(await collect({mode:'exact',q:'gsch go'}),[]);
   assert.deepEqual(await collect({mode:'regex',q:'Scholar$'}),[a,b2]);
 });
 

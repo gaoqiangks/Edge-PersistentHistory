@@ -202,7 +202,7 @@
             </div>
             <div id="modes" role="group" aria-label="搜索模式">
               <button data-mode="fuzzy" aria-pressed="true">模糊搜索</button>
-              <button data-mode="exact" aria-pressed="false">精确搜索</button>
+              <button data-mode="exact" aria-pressed="false">全词匹配</button>
               <button data-mode="regex" aria-pressed="false">正则表达式</button>
             </div>
           </div>
@@ -297,8 +297,9 @@
         <dt>.pdf$</dt><dd>以 .pdf 结尾</dd>
         <dt>paper | book</dt><dd>两者命中任一即可，竖线两侧留空格</dd>
       </dl>
-      <h3>精确搜索</h3>
-      <p class="hint">完整匹配其中一个字段。例如，输入 example.org 可以找到该域名下的记录，不会匹配域名 www.example.org。</p>
+      <h3>全词匹配</h3>
+      <p class="hint">用空格分词，每个词都要连续出现，可以只匹配单词的一部分。词序不限，不同词可分别出现在标题、网址或域名中。标点按原字符匹配。</p>
+      <p class="hint">例如，搜索 <code>th i te</code> 可以找到 <code>this is a test</code>，搜索 <code>tit</code> 则找不到，因为这三个字母没有连续出现。</p>
       <h3>正则表达式</h3>
       <p class="hint">使用 JavaScript 正则语法，直接输入表达式，无需首尾斜杠。最多 1024 个字符。搜索框会忽略开头的空格，要在表达式开头匹配空格可用 <code>\x20</code>。用 <code>\.pdf$</code> 查找以 .pdf 结尾的记录，开头加 <code>(?-i)</code> 可区分大小写。</p>
       <h3>在结果中搜索</h3>

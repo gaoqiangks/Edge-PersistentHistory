@@ -169,7 +169,7 @@ function criteria(input) {
   for (const clause of [...previous,input]) {
     const mode = clause.mode ?? '';
     let q = String(clause.q ?? '').trimStart();
-    if (mode === 'fuzzy' || !mode) q = q.trimEnd();
+    if (mode === 'fuzzy' || mode === 'exact' || !mode) q = q.trimEnd();
     if (!q) continue;
     if (parts.length === 8) throw Error('最多同时使用 8 个搜索条件。');
     if (q.length > 65536) throw Error('搜索条件过长。');
@@ -196,18 +196,27 @@ function ranges(value, mask) {
 }
 
 function compile(parts) {
-  const tests = parts.map(({mode,q}) => mode === 'fuzzy' ? {groups:fuzzy(q)} :
-    mode === 'regex' ? {re:regex(q)} : {exact:mode === 'exact',text:fold(q)});
+  const tests = parts.map(({mode,q}) => {
+    if (mode === 'fuzzy') return {groups:fuzzy(q)};
+    if (mode === 'regex') return {re:regex(q)};
+    // Keep the saved "exact" mode key. Each word is a literal substring,
+    // not a whole-field comparison or a language-specific word boundary.
+    if (mode === 'exact') return {words:[...new Set(fold(q).split(/\s+/u))], includeDomain:true};
+    return {words:[fold(q)], includeDomain:false}; // Legacy plain substring query.
+  });
   function score(row) {
     let total = 0, upper;
-    for (const {groups,re,exact,text} of tests) {
+    for (const {groups,re,words,includeDomain} of tests) {
       if (re) {
         if (!fields.some(k=>{ re.lastIndex = 0; return re.test(row[k]); })) return -1;
         continue;
       }
       upper ??= fields.map(k=>fold(row[k]));
-      if (!groups) {
-        if (exact ? !upper.includes(text) : !(upper[0].includes(text) || upper[2].includes(text))) return -1;
+      if (words) {
+        for (const word of words) {
+          if (!upper[0].includes(word) && !upper[2].includes(word) &&
+              !(includeDomain && upper[1].includes(word))) return -1;
+        }
         continue;
       }
       for (const alternatives of groups) {
@@ -232,7 +241,7 @@ function compile(parts) {
       const value = row[name];
       if (!value.length) continue;
       const mask = new Uint8Array(value.length), upper = fold(value);
-      for (const {groups,re,exact,text} of tests) {
+      for (const {groups,re,words,includeDomain} of tests) {
         if (groups) {
           for (const group of groups) for (const t of group)
             if (!t.negative) t.match(value,upper,mask);
@@ -244,10 +253,12 @@ function compile(parts) {
             if (hit[0].length) mask.fill(1,hit.index,hit.index+hit[0].length);
             else re.lastIndex += value.codePointAt(re.lastIndex) > 0xffff ? 2 : 1;
           }
-        } else if (exact) {
-          if (upper === text) mask.fill(1);
-        } else if (name !== 'domain') {
-          for (let i = 0; (i = upper.indexOf(text,i)) >= 0; i += text.length) mask.fill(1,i,i+text.length);
+        } else if (includeDomain || name !== 'domain') {
+          for (const word of words) {
+            for (let i = 0; (i = upper.indexOf(word,i)) >= 0; i += word.length) {
+              mask.fill(1,i,i+word.length);
+            }
+          }
         }
       }
       const marks = ranges(value,mask);

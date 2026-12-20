@@ -49,12 +49,21 @@ export async function verifySearch(page,shot,base){
   await query('alpha beta',[]); // all terms must match the same visit
 
   await mode('exact');
+  assert.equal(await page.innerText('[data-mode=exact]'),'全词匹配');
   assert.notEqual(await page.textContent('#searchHint'),fuzzyHint);
+  await query('/ApA',[]); // matched /alpha as a subsequence above
   await query('   127.0.0.1',all);
+  const times=await page.locator('.entry time').evaluateAll(nodes=>nodes.map(n=>Date.parse(n.dateTime)));
+  assert.deepEqual(times,[...times].sort((a,b)=>b-a));
+  assert.equal(await page.locator('#results .by-score').count(),0);
   assert.equal(await search.inputValue(),'127.0.0.1');
   assert.equal(await marked('url'),'127.0.0.1');
   await query('资料检索 /ALPHA',alpha);
-  await query('/alpha',[]);
+  await query('/alpha',alpha);
+  await query('ALp    127.0　资料  ',alpha); // unordered, mixed fields and whitespace
+  assert.equal(await marked('title'),'资料alp');
+  assert.equal(await marked('url'),'127.0alp');
+  await query('alpha beta',[]);
   await query(base+'/ALPHA',alpha);
   await mode('regex');
   await search.fill('[');
@@ -73,7 +82,7 @@ export async function verifySearch(page,shot,base){
   assert.deepEqual(await pressed(),['regex']);
   assert.equal(await search.inputValue(),'');
   await results(all);
-  console.log('PASS fzf subsequences, relevance, AND across fields, exact matching, regex recovery, mode-only persistence');
+  console.log('PASS fzf subsequences, contiguous terms across fields, highlights, regex recovery, mode-only persistence');
 
   // The second clause on its own would also match beta. Check both the UI and CSV
   // use the intersection, and that removing the first clause broadens the results.

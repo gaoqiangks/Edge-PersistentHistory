@@ -53,13 +53,47 @@ function fixture() {
 }
 const marked=(row,field)=>(row.highlights[field]??[]).map(([at,n])=>row[field].slice(at,at+n)).join('');
 
-test('exact whole fields, leading whitespace, URL, and legacy substring',async()=>{
+test('whole-word mode needs each token intact but does not require word boundaries',async()=>{
+  const {ids,all}=store([row(1,'this is a test','https://demo.org/x')]);
+  const words=q=>ids({mode:'exact',q});
+  assert.deepEqual(await words('th i te'),[1]);
+  assert.deepEqual(await words('tit'),[]);
+  assert.deepEqual(await ids({mode:'fuzzy',q:'tit'}),[1]);
+  assert.deepEqual(await words('  TE\t  i　th  '),[1]);
+  assert.deepEqual(await words('th i te missing'),[]);
+  assert.deepEqual(await words('this test'),[1]);
+  assert.deepEqual(await words('^this'),[]);
+  assert.deepEqual(await words(' 　'),[1]);
+  const [hit]=await all({mode:'exact',q:'th i te',highlight:true});
+  assert.deepEqual(hit.highlights.title,[[0,3],[5,1],[10,2]]);
+});
+
+test('whole-word mode matches literal punctuation, Chinese fragments and multiple fields',async()=>{
+  const {ids,all}=store([
+    row(1,'财务报销 2026','https://www.example.org/data?q=A+B'),
+    row(2,'财政事务 2026','https://example.org/data?q=AAB'),
+    row(3,'财务财务 2025','https://www.example.org/notes')
+  ]);
+  const words=q=>ids({mode:'exact',q});
+  assert.deepEqual(await words('财务'),[3,1]);
+  assert.deepEqual(await words('报销 EXAMPLE.ORG ?q=a+b'),[1]);
+  assert.deepEqual(await words('财务 20 2026'),[1]);
+  assert.deepEqual(await words('财务 2024'),[]);
+  assert.deepEqual(await words('2026https'),[]);
+  assert.deepEqual(await words('example.org'),[3,2,1]);
+  assert.deepEqual(await ids({domain:'example.org'}),[2]);
+  const [hit]=await all({q:'财务 财务 2025',mode:'exact',highlight:true});
+  assert.equal(marked(hit,'title'),'财务财务2025');
+});
+
+test('whole-word, leading whitespace, URL and legacy plain substring',async()=>{
   const {ids}=fixture();
   for(const [q,expected] of [
-    ['　 Geometry Notes',[2,1]],['geometry',[]],['geometry notes ',[]],
+    ['　 Geometry Notes',[3,2,1]],['geometry',[3,2,1]],['geometry notes ',[3,2,1]],
     ['PAPERS.test',[2,1]],['HTTPS://PAPERS.TEST/manifold?part=i',[1]]
   ]) assert.deepEqual(await ids({mode:'exact',q}),expected,q);
   assert.deepEqual(await ids({q:'manifold'}),[1]);
+  assert.deepEqual(await ids({q:'geometry manifold'}),[]);
   assert.deepEqual(await ids({url:'https://papers.test/part2'}),[2]);
 });
 
@@ -87,7 +121,7 @@ test('regex syntax and common .NET anchors, no state leakage between searches',a
   assert.deepEqual(await ids({mode:'regex',q:'^(?:Geometry Notes)$'}),[2,1]);
 });
 
-test('refinement matches CSV, UTF-16 ranges, domain-only exact and overlap',async()=>{
+test('refinement matches CSV, UTF-16 ranges, domain and URL highlights and overlap',async()=>{
   const {all}=fixture();
   const f={mode:'regex',q:'Scholar|/trace/|$',clauses:[{mode:'fuzzy',q:'gSch'}]};
   const plain=await all(f);
@@ -97,16 +131,17 @@ test('refinement matches CSV, UTF-16 ranges, domain-only exact and overlap',asyn
   assert.equal(marked(hit,'title'),'GScholar');
   assert.equal(marked(hit,'url'),'/trace/');
   const mark=async (q,mode='regex')=>(await all({q,mode,highlight:true}))[0];
-  const exact=await mark('RESEARCH.test','exact');
-  assert.equal(marked(exact,'domain'),'research.test');
-  assert.equal(marked(exact,'url'),'');
+  const words=await mark('RESEARCH.test ola ace','exact');
+  assert.equal(marked(words,'domain'),'research.test');
+  assert.equal(marked(words,'url'),'research.testace');
+  assert.equal(marked(words,'title'),'ola');
   assert.equal(marked(await mark('gSch','fuzzy'),'title'),'GSch');
   assert.equal(marked(await mark('!papers','fuzzy'),'title'),'');
   const [unicode]=await all({mode:'regex',q:'(?<=🌙 )Google|(?<notes>习题)|$',domain:'research.test',highlight:true});
   assert.equal(marked(unicode,'title'),'Google习题');
   assert.equal(marked(await mark('(?=🌙)'),'title'),'');
   assert.equal(marked(await mark('资料','fuzzy'),'title'),'资料资料');
-  const nested = {clauses:[{mode:'exact',q:'papers.test'},{mode:'fuzzy',q:'mfold'}],mode:'regex',q:'^geometry notes$'};
+  const nested = {clauses:[{mode:'exact',q:'geo papers'},{mode:'fuzzy',q:'mfold'}],mode:'regex',q:'^geometry notes$'};
   assert.deepEqual((await all(nested)).map(r=>r.seq),[1]);
 });
 

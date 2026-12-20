@@ -466,9 +466,9 @@ const searchModes = {
     hint: '按序匹配，可不连续，如 gsch 匹配 Google Scholar。空格分词，每个词都要命中。'
   },
   exact: {
-    label: '精确',
-    placeholder: '输入完整标题、网址或域名',
-    hint: '完整匹配标题、网址或域名中的任意一项，忽略大小写和输入开头的空格。'
+    label: '全词',
+    placeholder: '输入关键词，多个词用空格分隔',
+    hint: '每个词都要连续出现，词序不限。比如 th i te 能匹配 this is a test，tit 不能。'
   },
   regex: {
     label: '正则',
@@ -520,7 +520,7 @@ function hasQuery() {
   return !!query.q || !!query.clauses?.length;
 }
 function isQueryError(message) {
-  return ['正则表达式', '模糊搜索', '精确搜索'].some(text => message.includes(text));
+  return ['正则表达式', '模糊搜索', '全词匹配'].some(text => message.includes(text));
 }
 function paintCounts() {
   if (!localClient) return;
@@ -600,7 +600,7 @@ function filters() {
   if (scope === 'bookmarks' && $('bookmarkFolder').value) f.folder = $('bookmarkFolder').value;
   if (clauses.length) f.clauses = clauses.slice();
   const value = $('search').value.trimStart();
-  const q = mode === 'fuzzy' ? value.trimEnd() : value;
+  const q = mode === 'regex' ? value : value.trimEnd();
   if (q) Object.assign(f, {q, mode});
   if ($('device').value) f.device = $('device').value;
   const today = midnight();

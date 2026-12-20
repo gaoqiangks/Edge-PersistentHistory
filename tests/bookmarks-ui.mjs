@@ -16,7 +16,7 @@ const server=createServer((_req,res)=>{
 await new Promise(done=>server.listen(0,host,done));
 const origin='http://'+host+':'+server.address().port;
 const shared=origin+'/stars', separate=origin+'/sky';
-const first='财务处', second='星轨课程收藏', third='夜空摄影图鉴', visit='财务报销平台';
+const first='财务处', second='this is a test', third='夜空摄影图鉴', visit='财务报销平台';
 const bookmarks=[first,second,third], all=[...bookmarks,visit];
 const errors=[];
 try {
@@ -133,6 +133,21 @@ try {
     await search('',all);
   }
   console.log('PASS Chinese IME preedit, committed search without Enter, highlights, input and blur recovery');
+  await search('tit',[second]); // fuzzy subsequence
+  await page.click('[data-mode=exact]');
+  await results([]); // the same input cannot skip letters in this mode
+  await search('th i te',[second]);
+  const marks=await row(second).locator('.record-title mark').allTextContents();
+  assert.equal(marks.join(''),'thiite');
+  await page.click('#refine');
+  const clause=page.locator('#clauses .clause');
+  assert.match(await clause.innerText(),/th i te/);
+  await page.click('[data-mode=regex]');
+  await search('/stars$',[second]);
+  await exportRows('#export',[second]);
+  await clause.click();
+  await results([first,second,visit]);
+  console.log('PASS fuzzy tit vs contiguous th i te, filtered CSV and clause removal');
   await page.click('[data-mode=exact]');
   await search(host,all);
   assert.equal(new Set(await rows.evaluateAll(nodes=>nodes.map(n=>n.dataset.id))).size,4);
