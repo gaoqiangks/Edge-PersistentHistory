@@ -332,14 +332,13 @@
           <p id="prefsScan"></p>
           <p class="hint">暂停期间停止采集。恢复后会补录 Edge 仍保留的历史。</p>
         </section>
-        <section id="newTabSetting" hidden>
-          <div class="line">
-            <label for="openNewTab">在新标签页打开历史与书签</label>
-            <input type="checkbox" role="switch" id="openNewTab" aria-describedby="newTabHint newTabStatus" disabled>
-          </div>
-          <p class="hint" id="newTabHint">默认关闭。开启时需允许标签页权限，用于识别新建的空白标签页。新标签会显示最近的记录，打开指定网址不受影响。</p>
-          <p class="hint" id="newTabStatus" role="status"></p>
-        </section>
+        <label for="defaultSearchMode">默认搜索方式</label>
+        <select id="defaultSearchMode" aria-describedby="defaultSearchHint">
+          <option value="fuzzy">模糊搜索</option>
+          <option value="exact">全词匹配</option>
+          <option value="regex">正则表达式</option>
+        </select>
+        <p class="hint" id="defaultSearchHint">选择后自动保存，应用于当前页和以后打开的页面。搜索框旁的按钮只切换当前页的搜索方式。</p>
         <section id="appearance" aria-label="页面外观和工具栏图标">
           <fieldset id="archiveTheme" aria-describedby="themeHint">
             <legend>页面主题</legend>
@@ -450,6 +449,7 @@
         <p class="hint">选择归档目录后，可在其 backups 子目录中保存完整快照。断开连接不会删除已写入的文件。卸载扩展前请先确认副本完整。</p>
         <p id="backupPath" class="code" hidden></p>
         <div class="line"><h3>设置快捷键</h3><button class="text-action" type="button" id="shortcuts">复制地址</button></div>
+        <p class="hint">新标签页默认选中空白地址栏。在 Windows 上按 Ctrl+F6 可进入本页搜索框。</p>
         <p class="hint">打开页面时会自动选中搜索框。若 Windows 上的 Edge 仍选中地址栏，按 Ctrl+F6 即可进入搜索框。</p>
         <p class="hint">在 Edge 地址栏打开 <span class="code">edge://extensions/shortcuts</span>，为扩展指定快捷键。扩展不会更改 Edge 自带的历史记录快捷键。</p>
       </div>

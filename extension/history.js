@@ -458,7 +458,8 @@ function searchPhase(phase) {
 }
 let clauses = [];
 const rows = new Map(), selected = new Set();
-const modeKey = 'archive-search-mode';
+const defaultModeKey = 'archive-default-search-mode';
+const defaultModeSelect = $('defaultSearchMode');
 const searchModes = {
   fuzzy: {
     label: '模糊',
@@ -476,11 +477,20 @@ const searchModes = {
     hint: '使用 JavaScript 正则语法，无需首尾斜杠。默认忽略大小写，开头加 (?-i) 可区分大小写。'
   }
 };
-let mode = 'fuzzy';
-try {
-  const saved = localStorage.getItem(modeKey);
-  if (Object.hasOwn(searchModes, saved)) mode = saved;
-} catch { /* storage disabled */ }
+function readDefaultMode() {
+  try {
+    // Older versions remembered the last mode selected next to the search box.
+    const saved = localStorage.getItem(defaultModeKey) ?? localStorage.getItem('archive-search-mode');
+    if (Object.hasOwn(searchModes, saved)) return saved;
+  } catch { /* storage disabled */ }
+  return 'fuzzy';
+}
+let mode = readDefaultMode();
+defaultModeSelect.value = mode;
+window.addEventListener('storage', event => {
+  // Reflect preferences from other tabs without reinterpreting a live query.
+  if (event.key === defaultModeKey || event.key === null) defaultModeSelect.value = readDefaultMode();
+});
 function paintMode() {
   for (const button of $('modes').querySelectorAll('[data-mode]')) {
     button.setAttribute('aria-pressed', String(button.dataset.mode === mode));
@@ -492,13 +502,22 @@ function paintMode() {
 }
 paintMode();
 $('searchHelp').onclick = () => $('syntax').showModal();
+function switchMode(next) {
+  if (!Object.hasOwn(searchModes, next) || next === mode) return;
+  mode = next;
+  paintMode();
+  if ($('search').value || query.q) reload();
+}
+defaultModeSelect.onchange = () => {
+  const next = defaultModeSelect.value;
+  try { localStorage.setItem(defaultModeKey, next); }
+  catch { notify('默认搜索方式未能保存，本次更改仅在当前页生效。', true); }
+  switchMode(next);
+};
 $('modes').onclick = event => {
   const next = event.target.closest('[data-mode]')?.dataset.mode;
   if (!next || next === mode) return;
-  mode = next;
-  try { localStorage.setItem(modeKey, mode); } catch { /* keep this page's selection */ }
-  paintMode();
-  if ($('search').value || query.q) reload();
+  switchMode(next);
   if (event.detail) $('search').focus({preventScroll: true});
 };
 function searchError(message = '') {
@@ -582,13 +601,7 @@ if (localClient) {
   $('scopes').onclick = $('mobileScopes').onclick = e => chooseScope(e.target.closest('button')?.dataset.scope);
   $('refreshBookmarks').onclick = $('retryBookmarks').onclick = e =>
     act(e.currentTarget, async () => (await localClient).refreshBookmarks());
-  localClient.then(client => {
-    client.watchBookmarks(updateBookmarks);
-    if (chrome.permissions) {
-      $('newTabSetting').hidden = false;
-      client.bindNewTabSwitch(chrome, $('openNewTab'), $('newTabStatus'));
-    }
-  });
+  localClient.then(client => client.watchBookmarks(updateBookmarks));
 }
 $('bookmarkFolder').onchange = () => { closeNav(); reload(); };
 function isFiltered(f) {

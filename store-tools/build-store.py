@@ -14,7 +14,7 @@ def data(obj):
 parts={}
 for file in ['history.css','background.js','queue.js','records.js','history.html','history.js',
              'theme.js','toolbar.js','appearance.js','appearance.css','offscreen.html','offscreen.js',
-             'archive-db.js','browser-client.js','folder-sync.js','library.js','new-tab.js','query.js','search-worker.js']:
+             'archive-db.js','browser-client.js','folder-sync.js','library.js','query.js','search-worker.js']:
     parts[file]=(src/file).read_text(encoding='utf-8').encode()
 for size in [16,24,32,48,128]:
     name=f'icons/icon{size}.png'
@@ -27,8 +27,9 @@ for size in (16,20,24,32,40,48,64,128):
             name=f'icons/toolbar/{prefix}{color}-{size}.png'
             parts[name]=(src/name).read_bytes()
 assert manifest['version']==version and manifest['name']==cfg['name']
-assert not {'chrome_url_overrides','chrome_settings_overrides'} & manifest.keys()
-assert manifest['optional_permissions']==list(cfg['optional_permissions'])==['tabs']
+assert manifest['chrome_url_overrides']=={'newtab':'history.html'}
+assert 'chrome_settings_overrides' not in manifest
+assert 'optional_permissions' not in manifest and 'optional_permissions' not in cfg
 assert 'tabs' not in manifest['permissions']
 assert manifest['description']==cfg['short']
 assert manifest['manifest_version']==3 and set(manifest['permissions'])==set(cfg['permissions'])

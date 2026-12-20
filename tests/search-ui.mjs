@@ -75,14 +75,14 @@ export async function verifySearch(page,shot,base){
   await query('\\A资料检索 /(?:ALPHA|BETA)\\z',both); // .NET anchors, no delimiter slashes
   assert.ok(await page.locator('#export').isEnabled());
   const preferences=await page.evaluate(()=>JSON.stringify(localStorage));
-  assert.ok(preferences.includes('regex'));
+  assert.notEqual(await page.evaluate(()=>localStorage.getItem('archive-default-search-mode')),'regex');
   assert.ok(!preferences.includes('ALPHA|BETA'));
   await page.reload();
   await page.waitForSelector('#app:visible');
-  assert.deepEqual(await pressed(),['regex']);
+  assert.deepEqual(await pressed(),['fuzzy']);
   assert.equal(await search.inputValue(),'');
   await results(all);
-  console.log('PASS fzf subsequences, contiguous terms across fields, highlights, regex recovery, mode-only persistence');
+  console.log('PASS fzf subsequences, contiguous terms across fields, highlights, regex recovery and temporary mode reset');
 
   // The second clause on its own would also match beta. Check both the UI and CSV
   // use the intersection, and that removing the first clause broadens the results.

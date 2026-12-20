@@ -10,9 +10,7 @@ import {chromium} from 'playwright';
 const root = fileURLToPath(new URL('../',import.meta.url));
 const {version} = JSON.parse(readFileSync(join(root,'store-tools','listing.json'),'utf8'));
 
-export function desktop(suite, useZip = true, {grantTabs = false} = {}) {
-  assert.equal(typeof grantTabs,'boolean');
-  if (grantTabs) assert.equal(useZip,true,'The tabs fixture requires a verified store ZIP');
+export function desktop(suite, useZip = true) {
   const base = resolve(process.env.EDGE_TEST_WORKDIR || join(root,'build'));
   mkdirSync(base,{recursive:true});
   const work = mkdtempSync(join(base,'isolated-'+suite+'-'));
@@ -32,19 +30,13 @@ export function desktop(suite, useZip = true, {grantTabs = false} = {}) {
   }
   const manifest = JSON.parse(readFileSync(join(ext,'manifest.json'),'utf8'));
   assert.equal(manifest.version,version);
-  assert.equal(manifest.chrome_url_overrides,undefined);
+  assert.deepEqual(manifest.chrome_url_overrides,{newtab:'history.html'});
   assert.equal(manifest.chrome_settings_overrides,undefined);
-  assert.deepEqual(manifest.optional_permissions,['tabs']);
+  assert.equal(manifest.optional_permissions,undefined);
+  assert.equal(manifest.host_permissions,undefined);
   assert.ok(!manifest.permissions.includes('tabs'));
   assert.ok(!manifest.permissions.includes('nativeMessaging'));
   assert.ok(!readFileSync(join(ext,'background.js'),'utf8').includes('connectNative'));
-  if (grantTabs) {
-    // Model an already granted optional permission in the isolated copy only.
-    // Keep the verified package and the default installation tests unchanged.
-    manifest.permissions.push('tabs');
-    delete manifest.optional_permissions;
-    writeFileSync(join(ext,'manifest.json'),JSON.stringify(manifest));
-  }
   mkdirSync(join(profile,'Default'),{recursive:true});
   writeFileSync(join(profile,'First Run'),'');
   writeFileSync(join(profile,'Default','Preferences'),JSON.stringify({
