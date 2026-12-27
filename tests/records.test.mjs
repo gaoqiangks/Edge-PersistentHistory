@@ -75,7 +75,7 @@ test('manifest identity, least privileges, no native Edge mutations or external 
   const watcher=readFileSync(new URL('offscreen.js',dir),'utf8');
   assert.doesNotMatch(watcher,/chrome\.(history|storage|tabs|action)|\bfetch\s*\(|XMLHttpRequest/);
   assert.equal(m.host_permissions,undefined);
-  assert.deepEqual(m.chrome_url_overrides,{newtab:'history.html'});
+  assert.deepEqual(m.chrome_url_overrides,{newtab:'newtab.html'});
   assert.equal(m.optional_permissions,undefined);
   assert.equal(m.optional_host_permissions,undefined);
   assert.equal(m.chrome_settings_overrides,undefined);

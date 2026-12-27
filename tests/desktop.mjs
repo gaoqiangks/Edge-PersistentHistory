@@ -30,7 +30,7 @@ export function desktop(suite, useZip = true) {
   }
   const manifest = JSON.parse(readFileSync(join(ext,'manifest.json'),'utf8'));
   assert.equal(manifest.version,version);
-  assert.deepEqual(manifest.chrome_url_overrides,{newtab:'history.html'});
+  assert.deepEqual(manifest.chrome_url_overrides,{newtab:'newtab.html'});
   assert.equal(manifest.chrome_settings_overrides,undefined);
   assert.equal(manifest.optional_permissions,undefined);
   assert.equal(manifest.host_permissions,undefined);

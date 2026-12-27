@@ -5,6 +5,7 @@ import {append, deleteVisits, stats, getMeta, setMeta} from './archive-db.js';
 import {syncFolder} from './folder-sync.js';
 
 const page = chrome.runtime.getURL('history.html');
+const libraryPages = [page, chrome.runtime.getURL('newtab.html')];
 const ownOrigin = chrome.runtime.getURL('');
 const include = (url, settings) => allowUrl(url, settings.exclude) && !url.startsWith(ownOrigin);
 const defaults = {
@@ -372,7 +373,7 @@ async function command(input) {
 
 chrome.action.onClicked.addListener(() => chrome.tabs.create({url: page}));
 chrome.runtime.onMessage.addListener((data, sender, reply) => {
-  if (sender.id !== chrome.runtime.id || sender.url !== page) return false;
+  if (sender.id !== chrome.runtime.id || !libraryPages.includes(sender.url)) return false;
   command(data).then(reply, e => reply({ok: false, error: e.message}));
   return true;
 });
@@ -388,7 +389,7 @@ chrome.runtime.onInstalled.addListener(detail => exclusive(async () => {
   if (!firstInstall && !migration) return;
   // Give a concurrently opening new tab time to register its page context.
   await new Promise(resolve => setTimeout(resolve, 350));
-  const tabs = await chrome.runtime.getContexts?.({contextTypes:['TAB'], documentUrls:[page]});
+  const tabs = await chrome.runtime.getContexts?.({contextTypes:['TAB'], documentUrls:libraryPages});
   if (!tabs?.length) await chrome.tabs.create({url:page});
 }).catch(report));
 chrome.alarms.onAlarm.addListener(a => {

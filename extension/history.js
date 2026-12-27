@@ -458,6 +458,24 @@ function searchPhase(phase) {
 }
 let clauses = [];
 const rows = new Map(), selected = new Set();
+const focusKey = 'new-tab-priority';
+const focusSelect = $('newTabFocus');
+function showFocusPreference() {
+  let preference = 'search';
+  try {
+    if (localStorage.getItem(focusKey) === 'address') preference = 'address';
+  } catch { /* Same default as the new-tab entry script. */ }
+  focusSelect.value = preference;
+  $('newTabFocusHint').textContent = preference === 'address'
+    ? '从下一个新标签页起，地址栏留空，直接输入网址或搜索词。在 Windows 上按 Ctrl+F6 可进入插件搜索框。'
+    : '从下一个新标签页起，可直接搜索历史与书签，地址栏会显示扩展网址。';
+}
+showFocusPreference();
+focusSelect.onchange = () => {
+  try { localStorage.setItem(focusKey, focusSelect.value); }
+  catch { notify('未能保存新标签页焦点设置，请检查浏览器的本地存储。', true); }
+  showFocusPreference();
+};
 const defaultModeKey = 'archive-default-search-mode';
 const defaultModeSelect = $('defaultSearchMode');
 const searchModes = {
@@ -489,6 +507,7 @@ let mode = readDefaultMode();
 defaultModeSelect.value = mode;
 window.addEventListener('storage', event => {
   // Reflect preferences from other tabs without reinterpreting a live query.
+  if (event.key === focusKey || event.key === null) showFocusPreference();
   if (event.key === defaultModeKey || event.key === null) defaultModeSelect.value = readDefaultMode();
 });
 function paintMode() {

@@ -1,7 +1,7 @@
 // Use only the verified shipping ZIP and a disposable Edge profile. Playwright
 // can check the loaded document, but not what the browser's address bar shows.
 import assert from 'node:assert/strict';
-import {desktop} from './desktop.mjs';
+import {desktop,openLibraryTab} from './desktop.mjs';
 import {setTimeout as pause} from 'node:timers/promises';
 
 const {launch} = desktop('newtab');
@@ -19,7 +19,7 @@ async function idle(page) {
   },null,{timeout:12000});
 }
 
-async function create(ctx, sw, url) {
+async function create(ctx, sw, {url,focus='search'}={}) {
   const count = ctx.pages().length;
   const [page,id] = await Promise.all([
     ctx.waitForEvent('page',{timeout:12000}),
@@ -34,8 +34,12 @@ async function create(ctx, sw, url) {
   ]);
   page.setDefaultTimeout(10000);
   if (url === undefined) {
+    const target = new URL(focus==='address'?'newtab.html':'history.html',sw.url()).href;
+    await page.waitForURL(target,{waitUntil:'commit'});
     await page.waitForSelector('#app:visible');
-    assert.equal(page.url(),new URL('history.html',sw.url()).href);
+    assert.equal(page.url(),target);
+    assert.equal(await page.inputValue('#newTabFocus'),focus);
+    if (focus==='search') await page.waitForSelector('#search:focus');
     assert.equal(await page.title(),'Edge历史与书签');
     assert.equal(await page.evaluate(async()=> (await chrome.tabs.getCurrent()).id),id);
   } else {
@@ -49,9 +53,9 @@ async function create(ctx, sw, url) {
 
 const mode = page => page.getAttribute('#modes [aria-pressed=true]','data-mode');
 
-async function checkDefault(ctx, sw, expected, defaultMode) {
+async function checkDefault(ctx, sw, expected, defaultMode, focus='search') {
   const count = ctx.pages().length;
-  const page = await create(ctx,sw);
+  const page = await create(ctx,sw,{focus});
   await idle(page);
   assert.equal(await page.locator('#openNewTab').count(),0);
   assert.ok(!await page.evaluate(async()=> (await chrome.permissions.getAll()).permissions.includes('tabs')));
@@ -75,6 +79,15 @@ async function checkDefault(ctx, sw, expected, defaultMode) {
   assert.equal(status.pending,0);
   assert.equal(ctx.pages().length,count+1,'Opening a new tab created an extra page');
   return page;
+}
+
+async function changeFocus(page, focus) {
+  const before = page.url();
+  await page.click('#settings');
+  await page.selectOption('#newTabFocus',focus);
+  await page.click('#preferences footer [data-close]');
+  assert.equal(await page.evaluate(()=>localStorage.getItem('new-tab-priority')),focus);
+  assert.equal(page.url(),before,'Changing the preference must not navigate the current page');
 }
 
 let ctx = await launch();
@@ -134,11 +147,26 @@ try {
   assert.equal(await fresh.inputValue('#search'),'');
   console.log('PASS legacy mode fallback, immediate default change, preserved refinement and per-tab mode');
 
+  await changeFocus(fresh,'address');
+  await next.waitForFunction(()=>document.querySelector('#newTabFocus').value==='address',null,{polling:80});
+  assert.equal(next.url(),target);
+  assert.equal(await next.inputValue('#search'),'^原生');
+  assert.equal(await mode(next),'exact');
+  const address = await create(ctx,sw,{focus:'address'});
+  await idle(address);
+  assert.equal(await mode(address),'regex');
+  const explicit = await openLibraryTab(ctx,sw);
+  assert.equal(await explicit.inputValue('#newTabFocus'),'address');
+  console.log('PASS focus preference syncs without changing open tabs or the toolbar destination');
+
   await ctx.close();
   ctx = await launch();
   const restarted = await worker(ctx);
+  const restored = await checkDefault(ctx,restarted,expected,'regex','address');
+  await changeFocus(restored,'search');
+  assert.equal(await restored.inputValue('#search'),sample.title);
   await checkDefault(ctx,restarted,expected,'regex');
-  await create(ctx,restarted,'about:blank');
-  await create(ctx,restarted,'data:text/plain,example');
-  console.log('PASS native new tab survives restart and leaves explicitly requested URLs intact');
+  await create(ctx,restarted,{url:'about:blank'});
+  await create(ctx,restarted,{url:'data:text/plain,example'});
+  console.log('PASS address preference survives restart, switching back opens search and leaves explicit URLs intact');
 } finally { await ctx.close(); }

@@ -14,8 +14,17 @@ def data(obj):
 parts={}
 for file in ['history.css','background.js','queue.js','records.js','history.html','history.js',
              'theme.js','toolbar.js','appearance.js','appearance.css','offscreen.html','offscreen.js',
-             'archive-db.js','browser-client.js','folder-sync.js','library.js','query.js','search-worker.js']:
+             'archive-db.js','browser-client.js','folder-sync.js','library.js','query.js','search-worker.js',
+             'newtab-entry.js']:
     parts[file]=(src/file).read_text(encoding='utf-8').encode()
+# Both entry points share one UI. Generate the native new tab for the source
+# directory as well as both packages without copying any user profile data.
+marker=b'<meta charset="utf-8">'
+assert parts['history.html'].count(marker)==1
+parts['newtab.html']=parts['history.html'].replace(marker,marker+b'\n  <script src="newtab-entry.js"></script>')
+native=src/'newtab.html'
+if not native.exists() or native.read_bytes()!=parts['newtab.html']:
+    native.write_bytes(parts['newtab.html'])
 for size in [16,24,32,48,128]:
     name=f'icons/icon{size}.png'
     parts[name]=(src/name).read_bytes()
@@ -27,7 +36,7 @@ for size in (16,20,24,32,40,48,64,128):
             name=f'icons/toolbar/{prefix}{color}-{size}.png'
             parts[name]=(src/name).read_bytes()
 assert manifest['version']==version and manifest['name']==cfg['name']
-assert manifest['chrome_url_overrides']=={'newtab':'history.html'}
+assert manifest['chrome_url_overrides']=={'newtab':'newtab.html'}
 assert 'chrome_settings_overrides' not in manifest
 assert 'optional_permissions' not in manifest and 'optional_permissions' not in cfg
 assert 'tabs' not in manifest['permissions']

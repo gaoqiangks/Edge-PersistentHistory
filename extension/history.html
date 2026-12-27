@@ -332,6 +332,12 @@
           <p id="prefsScan"></p>
           <p class="hint">暂停期间停止采集。恢复后会补录 Edge 仍保留的历史。</p>
         </section>
+        <label for="newTabFocus">新标签页焦点</label>
+        <select id="newTabFocus" aria-describedby="newTabFocusHint">
+          <option value="search">插件搜索框优先</option>
+          <option value="address">地址栏优先</option>
+        </select>
+        <p class="hint" id="newTabFocusHint" role="status"></p>
         <label for="defaultSearchMode">默认搜索方式</label>
         <select id="defaultSearchMode" aria-describedby="defaultSearchHint">
           <option value="fuzzy">模糊搜索</option>
@@ -449,7 +455,7 @@
         <p class="hint">选择归档目录后，可在其 backups 子目录中保存完整快照。断开连接不会删除已写入的文件。卸载扩展前请先确认副本完整。</p>
         <p id="backupPath" class="code" hidden></p>
         <div class="line"><h3>设置快捷键</h3><button class="text-action" type="button" id="shortcuts">复制地址</button></div>
-        <p class="hint">新标签页默认选中空白地址栏。在 Windows 上按 Ctrl+F6 可进入本页搜索框。</p>
+        <p class="hint">在 Windows 上，焦点位于地址栏时可按 Ctrl+F6 进入页面。在页面内按 / 可回到搜索框。</p>
         <p class="hint">打开页面时会自动选中搜索框。若 Windows 上的 Edge 仍选中地址栏，按 Ctrl+F6 即可进入搜索框。</p>
         <p class="hint">在 Edge 地址栏打开 <span class="code">edge://extensions/shortcuts</span>，为扩展指定快捷键。扩展不会更改 Edge 自带的历史记录快捷键。</p>
       </div>
