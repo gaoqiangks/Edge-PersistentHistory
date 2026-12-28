@@ -19,20 +19,29 @@ class Dir {
   async getFileHandle(name,{create=false}={}) {
     if (!this.files.has(name) && create) this.put(name,'');
     if (!this.files.has(name)) throw new DOMException('missing','NotFoundError');
+    if (this.files.get(name).kind!=='file') throw new DOMException('not a file','TypeMismatchError');
     return this.files.get(name);
+  }
+  async removeEntry(name,{recursive=false}={}) {
+    assert.equal(recursive,false,'archive cleanup must not remove directories recursively');
+    const child=this.files.get(name);
+    if (!child) throw new DOMException('missing','NotFoundError');
+    if (child.kind==='directory' && child.files.size) throw new DOMException('not empty','InvalidModificationError');
+    this.files.delete(name);
   }
   put(name,content) {
     const self=this;
     this.files.set(name,{
       name,kind:'file', file:new File([content],name),
+      async isSameEntry(other){return this===other},
       async getFile(){return this.file},
       async createWritable(){
         assert.equal(this.file.size,0,'unexpected overwrite');
-        let text='';
+        const chunks=[];
         return {
-          async write(data){text+=data},
+          async write(data){chunks.push(data)},
           async abort(){},
-          async close(){self.files.get(name).file=new File([text],name)}
+          async close(){self.files.get(name).file=new File(chunks,name)}
         };
       }
     });
@@ -192,6 +201,76 @@ test('legacy and host-prefixed profile directories import together without rewri
   const files=root.list();
   assert.equal(files.size,original.size);
   for (const [path,file] of original) assert.equal(files.get(path),file);
+});
+
+const namedProfile='office-pc-'+profile;
+const shardName='2025-07-08-'+'d'.repeat(32)+'.jsonl';
+async function monthFolder(archive,name) {
+  let dir=archive;
+  for (const part of [name,'2025','07']) dir=await dir.getDirectoryHandle(part,{create:true});
+  return dir;
+}
+
+test('full sync migrates this profile’s shards byte-for-byte and prunes only empty directories',async()=>{
+  const [root,sync]=setup();
+  const archive=await root.getDirectoryHandle('EdgeArchive',{create:true});
+  const old=await monthFolder(archive,profile);
+  const data=new File([line(1)+'\r\n'+line(2)+'\n'],shardName);
+  old.put(shardName,data);
+  const other=await monthFolder(archive,'c'.repeat(32));
+  other.put(shardName,line(3));
+  const foreign=await other.getFileHandle(shardName);
+  const options={full:true,deviceName:'office-pc'};
+  await sync(options);
+  assert.equal(archive.files.has(profile),false);
+  const path='EdgeArchive/'+namedProfile+'/2025/07/'+shardName;
+  const moved=root.list().get(path);
+  assert.deepEqual(await moved.arrayBuffer(),await data.arrayBuffer());
+  assert.equal(root.list().size,2);
+  assert.equal((await sync(options)).written,0);
+  assert.equal(root.list().get(path),moved);
+  assert.equal(await other.getFileHandle(shardName),foreign);
+  assert.equal(root.list().size,2);
+});
+
+test('without a device name migration uses the unique matching folder and leaves non-shards untouched',async()=>{
+  const [root,sync]=setup();
+  const archive=await root.getDirectoryHandle('EdgeArchive',{create:true});
+  const old=await monthFolder(archive,profile);
+  const target=await monthFolder(archive,namedProfile);
+  old.put(shardName,line(1));
+  old.put('notes.txt','private');
+  old.put('2025-07-08.jsonl',line(2));
+  const original=old.list();
+  await sync({full:true});
+  assert.equal(await target.list().get(shardName).text(),line(1));
+  assert.equal(old.files.has(shardName),false);
+  assert.ok(archive.files.has(profile));
+  for (const name of ['notes.txt','2025-07-08.jsonl']) assert.equal(old.list().get(name),original.get(name));
+  assert.equal(root.list().size,3);
+});
+
+test('migration retries finish identical copies and preserve both versions of a collision',async()=>{
+  for (const same of [true,false]) {
+    const [root,sync]=setup();
+    const archive=await root.getDirectoryHandle('EdgeArchive',{create:true});
+    const old=await monthFolder(archive,profile);
+    const target=await monthFolder(archive,namedProfile);
+    old.put(shardName,line(1));
+    target.put(shardName,same?line(1):line(2));
+    const existing=target.list().get(shardName);
+    const options={full:true,deviceName:'office-pc'};
+    await sync(options);
+    if (same) assert.equal(archive.files.has(profile),false);
+    const after=root.list();
+    const contents=await Promise.all([...after.values()].map(file=>file.text()));
+    assert.deepEqual(contents.sort(),same?[line(1)]:[line(1),line(2)].sort());
+    assert.equal(target.list().get(shardName),existing);
+    assert.equal((await sync(options)).written,0);
+    const repeated=root.list();
+    assert.equal(repeated.size,after.size);
+    for (const [name,file] of after) assert.equal(repeated.get(name),file);
+  }
 });
 
 test('same-named folders do not share cursors, restore physical loss and interruptions',async()=>{

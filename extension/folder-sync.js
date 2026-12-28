@@ -225,8 +225,7 @@ async function snapshot(handle, revision, deviceName, result) {
   return {...result,path:[handle.name,...path].join('/')};
 }
 
-async function writeDirectory(handle, profile, deviceName) {
-  const archive = await handle.getDirectoryHandle('EdgeArchive',{create:true});
+async function profileDirectoryName(archive, profile, deviceName) {
   const label = deviceName?.trim().replace(/^\.+/, '').trim();
   let name = profile;
   if (label) {
@@ -241,7 +240,98 @@ async function writeDirectory(handle, profile, deviceName) {
       name = candidate;
     }
   }
+  return name;
+}
+
+async function writeDirectory(handle, profile, deviceName) {
+  const archive = await handle.getDirectoryHandle('EdgeArchive',{create:true});
+  const name = await profileDirectoryName(archive,profile,deviceName);
   return {dir:await archive.getDirectoryHandle(name,{create:true}), name};
+}
+
+async function existing(getHandle) {
+  try { return await getHandle(); }
+  catch (e) { if (e.name !== 'NotFoundError') throw e; }
+}
+
+async function sameBytes(a,b) {
+  if (!a.size || a.size !== b.size) return false;
+  const block = 256 * 1024;
+  for (let i=0; i<a.size; i+=block) {
+    const [left,right] = await Promise.all([a,b].map(f=>f.slice(i,i+block).arrayBuffer()));
+    const x = new Uint8Array(left), y = new Uint8Array(right);
+    for (let j=0; j<x.length; j++) if (x[j] !== y[j]) return false;
+  }
+  return true;
+}
+
+// User-selected directories cannot generally be renamed via the browser.
+// Migrate only our immutable day files. A crash between writing and removing
+// leaves two copies; the next pass verifies them before finishing the move.
+async function migrateFile(source, target, name, entry) {
+  const original = await entry.getFile();
+  if (!original.size) return false;
+  let output = await existing(()=>target.getFileHandle(name));
+  if (!output) {
+    output = await target.getFileHandle(name,{create:true});
+    const writer = await output.createWritable({mode:'exclusive'});
+    try {
+      if ((await output.getFile()).size) { await writer.abort(); return false; }
+      await writer.write(original);
+      await writer.close();
+    } catch (e) {
+      await writer.abort().catch(()=>{});
+      throw e;
+    }
+  }
+  const copy = await output.getFile();
+  if (!await sameBytes(original,copy)) return false;
+  const current = await source.getFileHandle(name);
+  const saved = await target.getFileHandle(name);
+  if (!await current.isSameEntry(entry) || !await saved.isSameEntry(output) ||
+      identity(await current.getFile()) !== identity(original) ||
+      identity(await saved.getFile()) !== identity(copy)) return false;
+  await source.removeEntry(name);
+  return true;
+}
+
+async function pruneEmpty(parent, dir) {
+  for await (const _ of dir.entries()) return;
+  // Never recurse: a new file arriving from a sync client must prevent removal.
+  await parent.removeEntry(dir.name);
+}
+
+async function migrateProfile(handle, profile, deviceName, state, deadline) {
+  const archive = await existing(()=>handle.getDirectoryHandle('EdgeArchive'));
+  if (!archive) return true;
+  const old = await existing(()=>archive.getDirectoryHandle(profile));
+  if (!old) return true;
+  const name = await profileDirectoryName(archive,profile,deviceName);
+  if (name === profile) return true;
+  state.dirty = true;
+  await setMeta(META,state);
+  for await (const [year,y] of old.entries()) {
+    if (y.kind !== 'directory' || !/^\d{4}$/.test(year)) continue;
+    for await (const [month,m] of y.entries()) {
+      if (m.kind !== 'directory' || !/^(0[1-9]|1[012])$/.test(month)) continue;
+      let destination;
+      for await (const [file,entry] of m.entries()) {
+        if (entry.kind !== 'file' || !file.startsWith(year+'-'+month+'-') ||
+            !/^\d{4}-\d\d-\d\d-[a-f0-9]{32}\.jsonl$/.test(file)) continue;
+        destination ??= await directory(archive,[name,year,month],true);
+        if (!await migrateFile(m,destination,file,entry)) {
+          state.migrationConflict = true;
+          continue;
+        }
+        if (performance.now() >= deadline) return false;
+      }
+      await pruneEmpty(y,m);
+    }
+    await pruneEmpty(old,y);
+  }
+  await pruneEmpty(archive,old);
+  state.dirty = false;
+  return true;
 }
 
 async function synchronize({handle,profile,deviceName,full=false,backup=false}) {
@@ -256,7 +346,12 @@ async function synchronize({handle,profile,deviceName,full=false,backup=false}) 
     full=true;
   }
   if (state.dirty) { state.scan=null; full=true; state.dirty=false; }
-  if (full && !state.scan) state.scan={todo:[{path:[]}],seen:new Set()};
+  if (full && !state.scan) {
+    state.migrationConflict = false;
+    if (!await migrateProfile(handle,profile,deviceName,state,deadline)) return {...result,more:true};
+    state.scan={todo:[{path:[]}],seen:new Set()};
+  }
+  if (state.migrationConflict) result.migrationConflict = true;
   if (state.scan) {
     try {
       await inspect(handle,state,result,deadline);

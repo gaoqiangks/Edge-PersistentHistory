@@ -300,6 +300,37 @@ try {
   await checkDeleted(await bind(folder)); // Forces a fresh scan of old.jsonl without cached file stamps.
   assert.deepEqual(await listing(),snapshots);
   console.log('PASS deleted visit stays absent after full rescan, restart, backup restore and fresh folder merge.');
+
+  // Simulate a 1.4.8 shard left in the ID-only folder next to the new
+  // labeled folder. Exercise real File/Blob writes and non-recursive removal.
+  const legacyName='2025-07-08-'+'b'.repeat(32)+'.jsonl';
+  const oldPath='EdgeArchive/'+empty.profile+'/2025/07/'+legacyName;
+  const newPath='EdgeArchive/office-pc-'+empty.profile+'/2025/07/'+legacyName;
+  const legacyText=after.find(f=>f.name.startsWith('EdgeArchive/')).text;
+  await page.evaluate(async ({folder,oldPath,legacyText})=>{
+    let root=await (await navigator.storage.getDirectory()).getDirectoryHandle(folder);
+    const parts=oldPath.split('/'), file=parts.pop();
+    for (const name of parts) root=await root.getDirectoryHandle(name,{create:true});
+    const handle=await root.getFileHandle(file,{create:true});
+    const writer=await handle.createWritable();
+    await writer.write(legacyText);
+    await writer.close();
+  },{folder,oldPath,legacyText});
+  assert.equal((await cmd('sync')).ok,true);
+  await checkDeleted(await ready(folder));
+  const migrated=await listing();
+  assert.equal(migrated.find(f=>f.name===newPath)?.text,legacyText);
+  assert.deepEqual(migrated.filter(f=>f.name!==newPath),snapshots);
+  assert.equal(await page.evaluate(async ({folder,profile})=>{
+    const dir=await (await navigator.storage.getDirectory()).getDirectoryHandle(folder);
+    const archive=await dir.getDirectoryHandle('EdgeArchive');
+    for await (const name of archive.keys()) if (name===profile) return true;
+    return false;
+  },{folder,profile:empty.profile}),false);
+  assert.equal((await cmd('sync')).ok,true);
+  await checkDeleted(await ready(folder));
+  assert.deepEqual(await listing(),migrated);
+  console.log('PASS automatic legacy directory migration, byte verification and reuse on next sync');
 } finally {
   await ctx?.close();
 }

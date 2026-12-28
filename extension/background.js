@@ -178,7 +178,8 @@ async function syncFiles(s) {
     stage = s.syncDue ? '合并归档文件' : '写入目录副本';
     const result = await syncFolder({...options, full:s.syncDue});
     const patch = {...grantRestored, syncDue:false, mirrorDue:!!result.more,
-      mirrorNote: result.skipped ? '已跳过 ' + result.skipped + ' 条无效文件记录。' : ''};
+      mirrorNote: [result.migrationConflict ? '旧目录中有文件未通过迁移校验，已保留原文件。' : '',
+        result.skipped ? '已跳过 ' + result.skipped + ' 条无效文件记录。' : ''].filter(Boolean).join(' ')};
     if (s.syncDue) patch.lastSync = Date.now();
     if (!result.more) patch.lastMirror = Date.now();
     await update(patch);
