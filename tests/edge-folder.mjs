@@ -88,6 +88,12 @@ try {
   await page.click('#settings');
   assert.equal(await page.innerText('#folder'),'选择归档目录');
   assert.match(await page.innerText('#syncNote'),/同步工具（如 OneDrive）/);
+  await page.fill('#deviceName','office-pc');
+  assert.ok((await page.innerText('#profilePath')).includes('EdgeArchive/office-pc-'+empty.profile));
+  await page.click('#save');
+  await page.waitForSelector('#preferences',{state:'hidden'});
+  assert.equal((await ready()).deviceName,'office-pc');
+  await page.click('#settings');
   await page.click('#folder');
   await page.waitForFunction(()=>window.pickerCount===1);
   console.log('Clicked settings and folder picker with the OPFS sandbox handle.');
@@ -102,6 +108,7 @@ try {
   assert.equal(after.length,2);
   assert.deepEqual(after.find(f=>f.name==='old.jsonl'),before[0]);
   assert.deepEqual(after.find(f=>f.name.startsWith('EdgeArchive/')).urls,[target+'1']);
+  assert.ok(after.some(f=>f.name.startsWith('EdgeArchive/office-pc-'+empty.profile+'/')));
   assert.deepEqual(after.flatMap(f=>f.urls).sort(),[1,2,3].map(n=>target+n));
   console.log('PASS IDB handle transfer to MV3 worker, UUID/ISO import, cross-source merge, old JSONL unchanged.');
   assert.equal((await cmd('sync')).ok,true);

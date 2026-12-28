@@ -7,6 +7,9 @@ const encoder = new TextEncoder();
 const decoder = new TextDecoder('utf-8', {fatal:true});
 const uuid = /^[a-f0-9]{8}-(?:[a-f0-9]{4}-){3}[a-f0-9]{12}$/i;
 const profileId = /^[a-f0-9]{32}$/;
+// Keep the ID in both the directory suffix and the JSONL records. A label
+// is only for people reading the folder, never a cross-device identity.
+const namedProfile = /^[^.<>:"/\\|?*\u0000-\u001f\u007f][^<>:"/\\|?*\u0000-\u001f\u007f]{0,47}-[a-f0-9]{32}$/;
 const token = () => crypto.randomUUID().replaceAll('-', '');
 
 async function digest(text) {
@@ -128,7 +131,8 @@ async function inspect(handle, state, result, deadline) {
           children.push({path:item.path, file:name});
         } else if (child.kind === 'directory' && item.path.length<4) {
           const depth=item.path.length;
-          if (depth===1 && !profileId.test(name)) continue;
+          if (depth===1 && !profileId.test(name) &&
+              !(item.path[0]==='EdgeArchive' && namedProfile.test(name))) continue;
           if (depth===2 && !/^\d{4}$/.test(name)) continue;
           if (depth===3 && !/^(?:0[1-9]|1[012])$/.test(name)) continue;
           children.push({path:[...item.path,name]});
@@ -221,6 +225,25 @@ async function snapshot(handle, revision, deviceName, result) {
   return {...result,path:[handle.name,...path].join('/')};
 }
 
+async function writeDirectory(handle, profile, deviceName) {
+  const archive = await handle.getDirectoryHandle('EdgeArchive',{create:true});
+  const label = deviceName?.trim().replace(/^\.+/, '').trim();
+  let name = profile;
+  if (label) {
+    name = label + '-' + profile;
+    if (!namedProfile.test(name)) throw new Error('本机设备名称不能用于归档目录，请在归档设置中修改。');
+  } else {
+    // A previously named directory can be reused even when the device
+    // label is blank. Never pick a different profile based on name alone.
+    for await (const [candidate,entry] of archive.entries()) {
+      if (entry.kind !== 'directory' || !namedProfile.test(candidate) || !candidate.endsWith('-'+profile)) continue;
+      if (name !== profile) { name = profile; break; }
+      name = candidate;
+    }
+  }
+  return {dir:await archive.getDirectoryHandle(name,{create:true}), name};
+}
+
 async function synchronize({handle,profile,deviceName,full=false,backup=false}) {
   if (!handle || handle.kind!=='directory') throw new Error('请先选择归档目录。');
   const result={written:0,imported:0,skipped:0,more:false};
@@ -263,6 +286,7 @@ async function synchronize({handle,profile,deviceName,full=false,backup=false}) 
   // committing the new cursor forces a physical re-scan, avoiding duplicates.
   state.dirty=true;
   await setMeta(META,state);
+  let destination;
   do {
     const batch=await readSince(state.seq,2000);
     if (!batch.length) break;
@@ -276,8 +300,10 @@ async function synchronize({handle,profile,deviceName,full=false,backup=false}) 
       groups.get(day).push(row);
     }
     for (const [day,rows] of groups) {
-      const path=['EdgeArchive',profile,day.slice(0,4),day.slice(5,7)];
-      const dir=await directory(handle,path,true);
+      destination ??= await writeDirectory(handle,profile,deviceName);
+      const calendar=[day.slice(0,4),day.slice(5,7)];
+      const path=['EdgeArchive',destination.name,...calendar];
+      const dir=await directory(destination.dir,calendar,true);
       const name=day+'-'+token()+'.jsonl';
       const stamp=await writeNew(dir,name,rows.map(r=>serialize(r,deviceName)).join(''));
       const entries=Float64Array.from(rows,r=>r.seq);

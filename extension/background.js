@@ -135,7 +135,7 @@ async function folderOptions(s) {
   if (await handle.queryPermission(folderAccess) !== 'granted') {
     throw new DOMException('请在归档设置中重新授权访问归档目录。', 'NotAllowedError');
   }
-  return {handle, profile:s.profile, deviceName:s.deviceName || '本机'};
+  return {handle, profile:s.profile, deviceName:s.deviceName};
 }
 
 async function checkFolderAccess() {
@@ -292,6 +292,7 @@ async function configure(input) {
     s.syncDue = !!s.activeRoot;
   }
   if (s.backupDays !== old.backupDays) s.backupFrom = Date.now();
+  if (s.deviceName !== old.deviceName && s.activeRoot) s.syncDue = true;
   if (!s.enabled) s.scan = null;
   await update(s);
   await checkAlarm(s.enabled);
@@ -308,7 +309,7 @@ async function status() {
   const warnings = [s.mirrorNote, s.fault, !s.waiting || showGrant ? s.syncFault : '', s.backupFault,
     s.skipped ? '检测到超过 65536 个字符的网址，已跳过，请勿将本次归档视为完整。' : ''];
   return {
-    ...result, ok:true, connected:true, device:'本机', root:s.activeRoot,
+    ...result, ok:true, connected:true, device:'本机', root:s.activeRoot, profile:s.profile,
     lastMirror:s.lastMirror, lastFolderIssue:s.lastFolderIssue, waiting:s.waiting, showGrant, syncFault:s.syncFault,
     mirroring:!!s.activeRoot && s.enabled && !s.syncFault && (s.mirrorDue || s.syncDue),
     warning: [...new Set(warnings.filter(Boolean))].join(' '),

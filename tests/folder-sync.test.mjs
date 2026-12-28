@@ -149,6 +149,51 @@ test('legacy JSONL and ISO import, strict row schema, no rewriting, immutable da
   assert.equal((await sync({full:true})).written,0);
 });
 
+test('same host names keep distinct profile directories and reuse the matching one without a name',async()=>{
+  const [root,sync]=setup();
+  const deviceName='office-pc', other='c'.repeat(32);
+  await append([sample(1)]);
+  assert.equal((await sync({deviceName})).written,1);
+  const first=[...root.list().keys()][0];
+  assert.ok(first.startsWith('EdgeArchive/office-pc-'+profile+'/2025/07/'));
+  assert.match(first,/\/2025-07-\d{2}-[a-f0-9]{32}\.jsonl$/);
+
+  // The other profile starts with its own empty database and sync cursor.
+  db=[];meta=new Map();
+  await append([{...sample(2),profile:other}]);
+  assert.deepEqual(await sync({deviceName,profile:other}),{written:1,imported:1,skipped:0,more:false});
+  const files=root.list();
+  assert.equal(files.size,2);
+  const second=[...files.keys()].find(path=>path!==first);
+  assert.ok(second.startsWith('EdgeArchive/office-pc-'+other+'/2025/07/'));
+  assert.equal(JSON.parse(await files.get(second).text()).url,sample(2).url);
+
+  db=[];meta=new Map();
+  await append([sample(3)]);
+  assert.deepEqual(await sync(),{written:1,imported:2,skipped:0,more:false});
+  const paths=[...root.list().keys()].filter(path=>!files.has(path));
+  assert.equal(paths.length,1);
+  assert.ok(paths[0].startsWith('EdgeArchive/office-pc-'+profile+'/2025/07/'));
+});
+
+test('legacy and host-prefixed profile directories import together without rewriting or reading unrelated data',async()=>{
+  const [root,sync]=setup();
+  const archive=await root.getDirectoryHandle('EdgeArchive',{create:true});
+  for (const [name,rows] of [[profile,[1,2]],['office-pc-'+profile,[2,3]],
+    ['unrelated',[4]],['office-pc-'+profile+'-copy',[5]]]) {
+    let dir=archive;
+    for (const part of [name,'2025','07']) dir=await dir.getDirectoryHandle(part,{create:true});
+    dir.put('2025-07-08.jsonl',rows.map(line).join('\n'));
+  }
+  const original=root.list();
+  assert.deepEqual(await sync({full:true}),{written:0,imported:3,skipped:0,more:false});
+  assert.deepEqual(db.map(row=>row.url).sort(),[1,2,3].map(n=>sample(n).url));
+  assert.deepEqual(await sync({full:true}),{written:0,imported:0,skipped:0,more:false});
+  const files=root.list();
+  assert.equal(files.size,original.size);
+  for (const [path,file] of original) assert.equal(files.get(path),file);
+});
+
 test('same-named folders do not share cursors, restore physical loss and interruptions',async()=>{
   const [first,sync]=setup(),second=new Dir(first.name);
   await append([sample(1),sample(2)]);

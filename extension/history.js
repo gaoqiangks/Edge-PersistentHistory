@@ -216,13 +216,23 @@ if (localClient) chrome.storage.onChanged.addListener((changes, area) => {
 });
 
 // Preferences and backup actions
+function previewProfileDirectory() {
+  const hint = $('profilePath');
+  hint.hidden = !status?.profile || !localClient;
+  if (hint.hidden) return;
+  const name = $('deviceName').value.trim().replace(/^\.+/, '').trim();
+  hint.textContent = name ? '目录名预览　EdgeArchive/' + name + '-' + status.profile
+    : '本机配置 ID 为 ' + status.profile + '。留空时沿用此 ID 对应的唯一命名目录，否则使用纯 ID。';
+}
+$('deviceName').oninput = previewProfileDirectory;
 function showPreferences() {
   closeNav();
   $('repeatSettings').hidden = !localClient;
   $('repeatSeconds').value = String(status.repeatSeconds ?? 0);
   $('delayInput').value = searchDelay;
-  $('deviceName').placeholder = status.device || '默认使用本机名称';
+  $('deviceName').placeholder = '例如 office-pc';
   $('deviceName').value = status.deviceName || '';
+  previewProfileDirectory();
   $('exclude').value = status.exclude || '';
   $('backupDays').value = String(status.backupDays || 0);
   $('backupPath').hidden = !status.lastBackup;

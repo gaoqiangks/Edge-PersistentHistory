@@ -470,7 +470,9 @@
           <button id="disconnect" type="button" class="text-action">断开连接</button>
         </div>
         <label for="deviceName">本机设备名称</label>
-        <input type="text" id="deviceName" maxlength="48" autocomplete="off">
+        <input type="text" id="deviceName" maxlength="48" autocomplete="off" aria-describedby="deviceNameHint profilePath">
+        <p class="hint" id="deviceNameHint">填写电脑主机名或自定义名称，点击“保存设置”。名称会出现在新归档的目录名和记录中，云盘共享者也能看到。已有文件不会移动。</p>
+        <p class="hint" id="profilePath" hidden></p>
         <label for="exclude">排除的网站</label>
         <textarea id="exclude" rows="3" placeholder="example.com" spellcheck="false"></textarea>
         <p class="hint">每行一个域名，最多 100 个，同时排除子域名。仅影响之后的采集和补录，保留已有归档。</p>
