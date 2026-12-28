@@ -1,8 +1,8 @@
 {
   "manifest_version": 3,
   "name": "Edge历史与书签",
-  "description": "将普通新标签页替换为 Edge 历史与书签搜索页，默认聚焦插件搜索框，也可选空白地址栏优先。支持模糊搜索、全词匹配和正则表达式。书签只读，历史自动在本机明文归档，可选目录保存副本。卸载前请先备份。",
-  "version": "1.4.8",
+  "description": "在本机永久保存访问历史。选择云盘同步目录，可在不同电脑间同步访问历史。支持合并重复网址、设置重复访问间隔。将普通新标签页替换为本机历史与书签搜索页，书签只读。历史以明文保存，卸载前请备份。",
+  "version": "1.4.9",
   "key": "MIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEA1RLxjpLQb6crBxAVBa0oDwfa9UElP8PKg6UCjdc1bfvMWMUfn2sJn5BniENONW1/N2NIoLKvo3SHm0gTyCV5ZO4oYgxbKg2Q6azYxy1kV6Hn+y3xk9JuNUHLyOm2Y3faY824SsvSF0BW2HXjscCO1+WLHrKn+WwCwq/wYc+kL0Vc5FfvnZ71Cq0ZPi463eMMf9eEm+lZkEAMzRyTZjcv4EYXCUEMSWZfu1vnzDPmcpj7DlnB6FeGshgs7TZhxxmDqGlUukcpq9z491pgP89ev7ojAIpcvrGhfG8UEpPFGotJaf+9+1HjarJ8URc07UIqI4qpNYamIjZ+6/3WmfsQ0wIDAQAB",
   "permissions": ["history", "bookmarks", "storage", "unlimitedStorage", "alarms", "offscreen"],
   "incognito": "not_allowed",

@@ -218,6 +218,8 @@ if (localClient) chrome.storage.onChanged.addListener((changes, area) => {
 // Preferences and backup actions
 function showPreferences() {
   closeNav();
+  $('repeatSettings').hidden = !localClient;
+  $('repeatSeconds').value = String(status.repeatSeconds ?? 0);
   $('delayInput').value = searchDelay;
   $('deviceName').placeholder = status.device || '默认使用本机名称';
   $('deviceName').value = status.deviceName || '';
@@ -235,6 +237,7 @@ $('preferencesForm').onsubmit = event => {
   act($('save'), async () => {
     await send('configure', {
       deviceName: $('deviceName').value, exclude: $('exclude').value,
+      repeatSeconds: $('repeatSeconds').valueAsNumber,
       enabled: status.enabled, backupDays: Number($('backupDays').value)
     });
     const persisted = setDelay(delay);
@@ -1230,13 +1233,16 @@ function closeStaleActions() {
     notify('归档已更新，请重新确认要删除的记录。');
   }
 }
+async function refreshAfterDeletion(deleted) {
+  deletionPending = true;
+  if (deleted) deletionChannel.postMessage('refresh');
+  await refresh();
+}
 async function removeFromArchive(ids, dialog) {
   if (!localClient || !ids.length || ids.some(id => rows.get(id)?.kind === 'bookmark')) return;
   const {deleted} = await send('deleteVisits', {ids});
   dialog?.close();
-  deletionPending = true;
-  if (deleted) deletionChannel.postMessage('refresh');
-  await refresh();
+  await refreshAfterDeletion(deleted);
   notify(deleted ? '已从本机归档删除 ' + countText(deleted) + '记录。' : '所选记录已不在本机归档中。');
 }
 $('deleteSelected').onclick = () => {
@@ -1268,6 +1274,62 @@ $('confirmDelete').onclick = () => act($('confirmDelete'), async () => {
   }
 });
 
+
+// Preview the entire archive, independent of selection, scope and filters.
+const mergeDialog = $('mergeHistoryDialog'), mergeConfirm = $('confirmMergeHistory');
+const mergeCancel = $('cancelMergeHistory'), mergeSummary = $('mergeHistorySummary');
+let mergePreview = null, previewRequest = 0;
+function mergeError(error) {
+  mergePreview = null;
+  mergeSummary.textContent = error.message || '无法合并历史，请重试。';
+  mergeConfirm.hidden = $('mergeHistoryWarning').hidden = true;
+  $('retryMergeHistory').hidden = false;
+  mergeCancel.textContent = '关闭';
+}
+async function previewMerge() {
+  if (!localClient) return;
+  const request = ++previewRequest;
+  mergePreview = null;
+  mergeSummary.textContent = '正在统计本机归档中的重复访问…';
+  mergeConfirm.hidden = $('retryMergeHistory').hidden = $('mergeHistoryWarning').hidden = true;
+  mergeCancel.textContent = '取消';
+  if (!mergeDialog.open) mergeDialog.showModal();
+  try {
+    const {preview} = await send('previewHistoryMerge');
+    if (!mergeDialog.open || request !== previewRequest) return;
+    if (!preview.removed) {
+      mergeSummary.textContent = preview.total ? '未发现重复网址，无需合并。' : '本机还没有归档历史。';
+      mergeCancel.textContent = '关闭';
+      return;
+    }
+    mergePreview = preview;
+    mergeSummary.textContent = '共 ' + countText(preview.total) + '，合并后保留 ' +
+      countText(preview.remaining) + '，将移除 ' + countText(preview.removed) + '较早的访问记录。';
+    mergeConfirm.hidden = $('mergeHistoryWarning').hidden = false;
+  } catch (error) {
+    if (request === previewRequest && mergeDialog.open) mergeError(error);
+  }
+}
+$('mergeHistory').onclick = $('retryMergeHistory').onclick = previewMerge;
+mergeDialog.oncancel = event => {
+  if (mergeConfirm.disabled) event.preventDefault();
+};
+mergeConfirm.onclick = () => act(mergeConfirm, async () => {
+  if (!mergeDialog.open || !mergePreview) return;
+  mergeCancel.disabled = true;
+  mergeSummary.textContent = '正在合并历史…';
+  try {
+    const {removed} = await send('mergeHistory', {preview:mergePreview});
+    mergeDialog.close();
+    await refreshAfterDeletion(removed);
+    notify('已合并历史，移除 ' + countText(removed) + '较早的访问记录。');
+  } catch (error) {
+    mergeError(error);
+  } finally {
+    mergeCancel.disabled = false;
+    mergePreview = null;
+  }
+});
 
 // CSV uses UTF-8 with BOM. Escape quotes and neutralize spreadsheet formulas.
 function cell(text) {

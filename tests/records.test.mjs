@@ -45,6 +45,17 @@ test('domain exclusions include subdomains but not suffix collisions',()=>{
   for(const deviceName of ['..','/.','a\\b','bad:device','a\0b','b'.repeat(49)])
     assert.throws(()=>normalizeSettings({enabled:true,deviceName},prefs));
 });
+test('repeat interval defaults to off and changes only when explicitly configured',()=>{
+  assert.equal(prefs.repeatSeconds,0);
+  const on = normalizeSettings({enabled:true,repeatSeconds:60}, prefs);
+  assert.ok(on.repeatSince>0);
+  const paused = normalizeSettings({enabled:false}, on);
+  assert.equal(paused.repeatSeconds,60);
+  assert.equal(paused.repeatSince,on.repeatSince);
+  assert.equal(normalizeSettings({enabled:true,repeatSeconds:0},on).repeatSince,0);
+  for(const repeatSeconds of [-1,0.5,'30',Infinity,NaN])
+    assert.throws(()=>normalizeSettings({enabled:true,repeatSeconds},prefs));
+});
 test('saturated time windows never drop boundary candidates',()=>{
   const scan = newScan(0, 64);
   const visits = Array.from({length:6553},(_,i)=>i%65 + (i%3 ? 0.5 : 0));

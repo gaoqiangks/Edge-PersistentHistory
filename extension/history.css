@@ -387,8 +387,8 @@ a.record:hover .record-title { color: var(--accent); text-decoration: underline;
 button.danger:not(:disabled):hover { color: var(--danger); background: var(--danger-hover) }
 #deleteRecord { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; unicode-bidi: isolate }
 #deleteRecord[hidden] + #deleteNote { margin-top: 0 }
-#confirmDelete { background: #b12c33; color: white }
-#confirmDelete:not(:disabled):hover { background: #94252c }
+#confirmDelete, #confirmMergeHistory { background: #b12c33; color: white }
+:is(#confirmDelete, #confirmMergeHistory):not(:disabled):hover { background: #94252c }
 .tail { display: flex; justify-content: center; margin-top: 24px; color: var(--muted); font-size: 13px }
 #loading { display: inline-flex; gap: 10px; align-items: center }
 .empty {
@@ -423,6 +423,13 @@ footer button { min-width: 74px }
 #preferencesForm .dialog-body { overflow: auto }
 .activity { padding: 14px 17px; background: var(--soft); border-radius: 11px; font-size: 13px; line-height: 1.75 }
 .activity .secondary { min-height: 32px; padding: 4px 10px }
+#repeatSettings { padding: 18px 0 16px; border-bottom: 1px solid var(--line) }
+.repeat-input { display: flex; align-items: center; gap: 8px; color: var(--muted) }
+#repeatSeconds { width: 112px; height: 36px; font-variant-numeric: tabular-nums; color: var(--ink) }
+#repeatSettings .merge-row { margin: 16px 0 0 }
+#mergeHistory { flex-shrink: 0 }
+#mergeHistorySummary { font-weight: 600; line-height: 1.7; font-variant-numeric: tabular-nums }
+#mergeHistoryWarning { margin-top: 14px }
 #delaySetting { margin-top: 20px }
 #dateTimeSetting { margin-bottom: 20px }
 .date-time-options { display: grid; grid-template-columns: 1fr 1fr; gap: 16px }

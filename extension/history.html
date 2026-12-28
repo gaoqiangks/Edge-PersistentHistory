@@ -283,6 +283,20 @@
       <button class="primary" id="confirmDelete"><svg class="icon" aria-hidden="true"><use href="#i-trash"/></svg>确认删除</button>
     </footer>
   </dialog>
+  <dialog id="mergeHistoryDialog" aria-labelledby="mergeHistoryTitle" aria-describedby="mergeHistorySummary mergeHistoryNote">
+    <div class="dialog-head"><h2 id="mergeHistoryTitle">合并历史</h2></div>
+    <div class="dialog-body">
+      <p id="mergeHistorySummary" role="status"></p>
+      <p class="hint" id="mergeHistoryNote">按完整网址合并本机全部归档，包含其他设备导入的历史，不受当前筛选条件和重复访问间隔限制。每个网址仅保留最近一次访问。</p>
+      <p class="hint">不会修改 Edge 原始历史、书签、归档目录或已有备份。</p>
+      <p class="hint danger" id="mergeHistoryWarning" hidden>移除的旧访问无法撤销，也不会自动补录。需要保留明细时，请先备份。</p>
+    </div>
+    <footer>
+      <button class="secondary" id="cancelMergeHistory" data-close autofocus>取消</button>
+      <button class="secondary" id="retryMergeHistory" hidden>重新预览</button>
+      <button class="primary" id="confirmMergeHistory" hidden>确认合并</button>
+    </footer>
+  </dialog>
   <dialog id="syntax" aria-labelledby="syntaxTitle">
     <div class="dialog-head"><h2 id="syntaxTitle">搜索语法</h2><button class="square" data-close aria-label="关闭"><svg class="icon"><use href="#i-close"/></svg></button></div>
     <div class="dialog-body">
@@ -331,6 +345,20 @@
           <p id="prefsLast"></p>
           <p id="prefsScan"></p>
           <p class="hint">暂停期间停止采集。恢复后会补录 Edge 仍保留的历史。</p>
+        </section>
+        <section id="repeatSettings" hidden aria-label="重复访问">
+          <div class="line">
+            <label for="repeatSeconds">重复访问间隔</label>
+            <div class="repeat-input">
+              <input id="repeatSeconds" type="number" min="0" max="8640000000000" step="1" value="0" required inputmode="numeric" autocomplete="off" aria-describedby="repeatHint">
+              <span>秒</span>
+            </div>
+          </div>
+          <p class="hint" id="repeatHint">0 表示不限制。保存后，同一完整网址的相邻访问间隔不超过设定秒数时，只保留最新一次。仅影响新访问。</p>
+          <div class="line merge-row">
+            <div><h3>已有历史</h3><p class="hint">每个完整网址只留最近一次访问，可先预览。</p></div>
+            <button class="secondary" id="mergeHistory" type="button">合并历史</button>
+          </div>
         </section>
         <label for="newTabFocus">新标签页焦点</label>
         <select id="newTabFocus" aria-describedby="newTabFocusHint">

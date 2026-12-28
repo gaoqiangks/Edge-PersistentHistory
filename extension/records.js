@@ -9,6 +9,12 @@ export function normalizeSettings(input, old) {
     throw new Error('请使用不超过 48 个字符、不含路径符号的设备名。');
   const backupDays = input.backupDays ?? old.backupDays;
   if (![0, 7, 30].includes(backupDays)) throw new Error('备份周期无效。');
+  const repeatSeconds = input.repeatSeconds ?? old.repeatSeconds ?? 0;
+  if (!Number.isSafeInteger(repeatSeconds) || repeatSeconds < 0 || repeatSeconds > 8640000000000) {
+    throw new Error('重复访问间隔应为非负整数秒。');
+  }
+  // Enabling this preference must not merge historical visits on a rescan.
+  const repeatSince = repeatSeconds === old.repeatSeconds ? old.repeatSince : Date.now();
   const domains = String(input.exclude ?? old.exclude).split(/\r?\n/).map(s => s.trim()).filter(Boolean);
   if (domains.length > 100) throw new Error('排除列表最多支持 100 个域名。');
   const normalized = domains.map(domain => {
@@ -25,6 +31,7 @@ export function normalizeSettings(input, old) {
   });
   return {
     ...old, configured: true, enabled: input.enabled, deviceName, backupDays,
+    repeatSeconds, repeatSince: repeatSeconds ? repeatSince : 0,
     exclude: [...new Set(normalized)].join('\n'), profile: old.profile || newProfile()
   };
 }

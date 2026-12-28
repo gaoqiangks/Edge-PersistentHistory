@@ -1,7 +1,7 @@
 import './toolbar.js';
 import {allowUrl, normalizeSettings, newScan, record, splitWindow, selectBatch} from './records.js';
 import * as queue from './queue.js';
-import {append, deleteVisits, stats, getMeta, setMeta} from './archive-db.js';
+import {append, deleteVisits, previewHistoryMerge, mergeHistory, stats, getMeta, setMeta} from './archive-db.js';
 import {syncFolder} from './folder-sync.js';
 
 const page = chrome.runtime.getURL('history.html');
@@ -9,6 +9,7 @@ const libraryPages = [page, chrome.runtime.getURL('newtab.html')];
 const ownOrigin = chrome.runtime.getURL('');
 const include = (url, settings) => allowUrl(url, settings.exclude) && !url.startsWith(ownOrigin);
 const defaults = {
+  repeatSeconds: 0, repeatSince: 0,
   configured: false, enabled: false, profile: '', deviceName: '', exclude: '', backupDays: 0,
   lastScan: 0, lastSync: 0, lastBackup: 0, backupFrom: 0, backupAttempt: 0, scan: null, syncDue: false,
   fault: '', syncFault: '', backupFault: '', skipped: 0, activeRoot: '', waiting: false,
@@ -244,7 +245,7 @@ async function step() {
     // Settings may have changed while a device was offline.
     const rows = pending.filter(r => include(r.url, s));
     if (rows.length) {
-      await append(rows);
+      await append(rows, {repeatSeconds:s.repeatSeconds, repeatSince:s.repeatSince});
       if (s.activeRoot && !s.mirrorDue) await update({mirrorDue:true});
     }
     await queue.done('rows', pending.map(r => r.id));
@@ -312,7 +313,7 @@ async function status() {
     mirroring:!!s.activeRoot && s.enabled && !s.syncFault && (s.mirrorDue || s.syncDue),
     warning: [...new Set(warnings.filter(Boolean))].join(' '),
     configured: s.configured, enabled: s.enabled, deviceName: s.deviceName,
-    exclude: s.exclude, backupDays: s.backupDays, lastBackup: s.lastBackup,
+    exclude: s.exclude, backupDays: s.backupDays, lastBackup: s.lastBackup, repeatSeconds:s.repeatSeconds,
     scanning: s.enabled && Boolean(s.scan), progress: s.scan?.progress || 0,
     lastScan: s.lastScan, pending: live + rows
   };
@@ -345,6 +346,8 @@ async function command(input) {
   if (!(await state()).configured) throw new Error('归档正在初始化，请稍后重试。');
   switch (input.op) {
     case 'deleteVisits': return exclusive(async () => ({ok:true, deleted:await deleteVisits(input.ids)}));
+    case 'previewHistoryMerge': return {ok:true, preview:await previewHistoryMerge()};
+    case 'mergeHistory': return exclusive(async () => ({ok:true, removed:await mergeHistory(input.preview)}));
     case 'snoozeFolder': return exclusive(async () => {
       const s = await state();
       if (s.activeRoot && s.waiting) await update({folderSnoozeUntil:Date.now()+day});
