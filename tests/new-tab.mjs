@@ -63,7 +63,7 @@ async function checkDefault(ctx, sw, expected, defaultMode, focus='search') {
   assert.equal(await page.inputValue('#defaultSearchMode'),defaultMode);
   assert.equal(await page.inputValue('#search'),'');
   await page.fill('#search',sample.title);
-  await page.press('#search','Enter');
+  await page.press('#search','Shift+Enter');
   await page.waitForSelector('.entry .matched');
   assert.deepEqual(await page.locator('.entry .record-url').allTextContents(),[sample.url]);
 
@@ -121,10 +121,10 @@ try {
   assert.equal(await mode(next),'exact');
   assert.equal(await next.inputValue('#defaultSearchMode'),'exact');
   await next.fill('#search','标签');
-  await next.press('#search','Enter');
+  await next.press('#search','Shift+Enter');
   await next.click('#refine');
   await next.fill('#search','^原生');
-  await next.press('#search','Enter');
+  await next.press('#search','Shift+Enter');
   await next.waitForSelector('#empty:visible');
   await next.click('#settings');
   await next.selectOption('#defaultSearchMode','regex');

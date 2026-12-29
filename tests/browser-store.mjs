@@ -101,7 +101,7 @@ async function verifyDelete(page) {
 
   await page.click('[data-mode=regex]');
   await page.fill('#search','/live$');
-  await page.press('#search','Enter');
+  await page.press('#search','Shift+Enter');
   await waitForCount(2);
   const selected=await ids();
   await page.check('#selectLoaded');
@@ -192,7 +192,7 @@ try{
   const fresh=await openLibraryTab(ctx,sw);
   await fresh.keyboard.type('alpha');
   assert.equal(await fresh.inputValue('#search'),'alpha');
-  await fresh.press('#search','Enter');
+  await fresh.press('#search','Shift+Enter');
   await fresh.waitForSelector('.entry .matched');
   assert.equal(await fresh.locator('.entry').count(),2);
   await fresh.locator('.entry input').first().check();
@@ -255,7 +255,7 @@ try{
   assert.deepEqual(await entryColors(),darkEntry);
   await checkVisitTimes(page,true);
   await page.fill('#search','/apa');
-  await page.press('#search','Enter');
+  await page.press('#search','Shift+Enter');
   await page.waitForSelector('.by-score .entry');
   const rankedTimes=await checkVisitTimes(page,true);
   await page.locator('.entry input').first().check();
@@ -267,7 +267,7 @@ try{
   assert.deepEqual(await checkVisitTimes(page),rankedTimes);
   console.log('PASS visit dates and times, preview, reload, fuzzy results and reset without losing selection');
   await verifySearch(page,shot,base);
-  await page.fill('#search',''); await page.press('#search','Enter'); await page.waitForFunction(()=>document.querySelectorAll('.entry').length===7);
+  await page.fill('#search',''); await page.press('#search','Shift+Enter'); await page.waitForFunction(()=>document.querySelectorAll('.entry').length===7);
   await page.click('#popular');
   await page.waitForSelector('#sitesList button.site');
   assert.match(await page.textContent('#sitesList'),/127\.0\.0\.1/);

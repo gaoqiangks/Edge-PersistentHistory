@@ -3,6 +3,20 @@ import {strict as assert} from 'node:assert';
 import {readFileSync, readdirSync} from 'node:fs';
 import {createHash} from 'node:crypto';
 import {normalizeSettings, allowUrl, selectBatch, newScan, splitWindow, record} from '../extension/records.js';
+import {searchUrl} from '../extension/web-search.js';
+
+test('web search encodes just the submitted text and keeps the HTTPS provider fixed',()=>{
+  const term='中文 /a + %s&redirect=elsewhere#fragment?';
+  const url=searchUrl('https://find.example.test/?source=web&q=%s',term);
+  assert.equal(url.origin,'https://find.example.test');
+  assert.deepEqual([...url.searchParams],[['source','web'],['q',term]]);
+  assert.equal(url.hash,'');
+  for (const template of ['javascript:alert(%s)','http://search.example.test/?q=%s',
+    'https://%s.example.test/', 'https://a.example.test:%s/search', 'https://x@site.test/?q=%s',
+    'https://site.test/no-slot', 'https://site.test/%s?x=%s', 'data:text/html,%s', 'file:///%s']) {
+    assert.throws(()=>searchUrl(template,term));
+  }
+});
 
 const prefs = normalizeSettings({enabled:true}, {deviceName:'',backupDays:0,exclude:''});
 const item = {url:'https://example.test/论文?a=b#2', title:'研究\0笔记'};
@@ -82,7 +96,7 @@ test('manifest identity, least privileges, no native Edge mutations or external 
   assert.equal(id,'fcldlcdnockfdfciplnoiogfpebgemic');
   assert.equal(m.incognito,'not_allowed');
   assert.equal(m.name,'Edge历史与书签');
-  assert.deepEqual(m.permissions.sort(),['alarms','bookmarks','history','offscreen','storage','unlimitedStorage']);
+  assert.deepEqual(m.permissions.sort(),['alarms','bookmarks','history','offscreen','search','storage','unlimitedStorage']);
   const watcher=readFileSync(new URL('offscreen.js',dir),'utf8');
   assert.doesNotMatch(watcher,/chrome\.(history|storage|tabs|action)|\bfetch\s*\(|XMLHttpRequest/);
   assert.equal(m.host_permissions,undefined);

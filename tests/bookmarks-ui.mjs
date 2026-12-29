@@ -74,7 +74,7 @@ try {
   }
   async function search(text,titles){
     await page.fill('#search',text);
-    await page.press('#search','Enter');
+    await page.press('#search','Shift+Enter');
     await results(titles);
   }
   const rows=page.locator('#results .entry').filter({has:page.locator('a.record[href^="'+origin+'/"]')});

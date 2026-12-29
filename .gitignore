@@ -34,6 +34,7 @@
 !/tests/folder-sync.test.mjs
 !/tests/records.test.mjs
 !/tests/search-ui.mjs
+!/tests/web-search.mjs
 !/tests/toolbar-theme.mjs
 
 # Never commit browsing history, browser state, credentials or generated packages.

@@ -62,7 +62,7 @@ try {
   // The current search excludes the second duplicate group. Merge must still cover it.
   await page.reload();
   await page.fill('#search','合并样本');
-  await page.press('#search','Enter');
+  await page.press('#search','Shift+Enter');
   const shown = n=>page.waitForFunction(n=>document.querySelectorAll('#results .entry').length===n,n);
   await shown(3);
   await page.click('#settings');

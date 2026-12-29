@@ -34,6 +34,7 @@ export function desktop(suite, useZip = true) {
   assert.equal(manifest.chrome_settings_overrides,undefined);
   assert.equal(manifest.optional_permissions,undefined);
   assert.equal(manifest.host_permissions,undefined);
+  assert.ok(manifest.permissions.includes('search'));
   assert.ok(!manifest.permissions.includes('tabs'));
   assert.ok(!manifest.permissions.includes('nativeMessaging'));
   assert.ok(!readFileSync(join(ext,'background.js'),'utf8').includes('connectNative'));
@@ -49,6 +50,7 @@ export function desktop(suite, useZip = true) {
       channel:'msedge',executablePath:process.env.EDGE_EXECUTABLE || undefined,
       headless:true,locale:'zh-CN',ignoreDefaultArgs:['--disable-extensions'],
       args:[...(seed ? ['--disable-extensions'] : ['--disable-extensions-except='+ext,'--load-extension='+ext]),
+        ...(suite==='websearch' ? ['--host-resolver-rules=MAP * ~NOTFOUND'] : []),
         '--no-first-run','--disable-sync','--disable-default-apps','--disable-background-networking',
         '--no-default-browser-check','--disable-gpu','--disable-component-update'],
       env:{...process.env,OneDrive:'',OneDriveConsumer:'',OneDriveCommercial:'',

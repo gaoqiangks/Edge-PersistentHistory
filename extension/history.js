@@ -1,4 +1,4 @@
-'use strict';
+import {bindWebSearch} from './web-search.js';
 
 // All text from the host, including synced titles and URLs, is untrusted.
 const $ = id => document.getElementById(id);
@@ -216,6 +216,7 @@ if (localClient) chrome.storage.onChanged.addListener((changes, area) => {
 });
 
 // Preferences and backup actions
+const webSearch = localClient ? bindWebSearch({notify,showPreferences}) : null;
 function previewProfileDirectory() {
   const hint = $('profilePath');
   hint.hidden = !status?.profile || !localClient;
@@ -227,6 +228,7 @@ function previewProfileDirectory() {
 $('deviceName').oninput = previewProfileDirectory;
 function showPreferences() {
   closeNav();
+  webSearch?.openSettings();
   $('repeatSettings').hidden = !localClient;
   $('repeatSeconds').value = String(status.repeatSeconds ?? 0);
   $('delayInput').value = searchDelay;
@@ -243,6 +245,8 @@ function showPreferences() {
 $('settings').onclick = $('statusButton').onclick = $('introPreferences').onclick = showPreferences;
 $('preferencesForm').onsubmit = event => {
   event.preventDefault();
+  const webDraft = webSearch?.draft();
+  if (webSearch && !webDraft) return;
   const delay = $('delayInput').valueAsNumber;
   act($('save'), async () => {
     await send('configure', {
@@ -250,6 +254,7 @@ $('preferencesForm').onsubmit = event => {
       repeatSeconds: $('repeatSeconds').valueAsNumber,
       enabled: status.enabled, backupDays: Number($('backupDays').value)
     });
+    webSearch?.persist(webDraft);
     const persisted = setDelay(delay);
     $('preferences').close();
     notify(persisted ? '已保存归档设置' : '归档设置已保存，搜索延迟仅在本页生效。');
@@ -869,10 +874,19 @@ searchBox.addEventListener('input', event => {
   handleInput();
 });
 searchBox.onkeydown = event => {
-  if (!composing && !event.isComposing && event.keyCode !== 229 && event.key === 'Enter') {
+  if (composing || event.isComposing || event.keyCode === 229) return;
+  if (event.key === 'Escape' && searchBox.value) {
     event.preventDefault();
+    event.stopPropagation();
+    searchBox.value = '';
     reload();
+    return;
   }
+  if (event.key !== 'Enter' || event.altKey) return;
+  event.preventDefault();
+  if (event.repeat) return;
+  if (!webSearch?.enabled || event.shiftKey || !searchBox.value.trim()) return reload();
+  webSearch.run(event.ctrlKey || event.metaKey);
 };
 
 

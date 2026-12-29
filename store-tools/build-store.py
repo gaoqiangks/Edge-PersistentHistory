@@ -15,7 +15,7 @@ parts={}
 for file in ['history.css','background.js','queue.js','records.js','history.html','history.js',
              'theme.js','toolbar.js','appearance.js','appearance.css','offscreen.html','offscreen.js',
              'archive-db.js','browser-client.js','folder-sync.js','library.js','query.js','search-worker.js',
-             'newtab-entry.js']:
+             'newtab-entry.js','web-search.js']:
     parts[file]=(src/file).read_text(encoding='utf-8').encode()
 # Both entry points share one UI. Generate the native new tab for the source
 # directory as well as both packages without copying any user profile data.
@@ -51,6 +51,15 @@ assert len(cfg['short'])<=132 and len(cfg['terms'])<=7 and max(map(len,cfg['term
 assert sum(len(w.split()) for w in cfg['terms'])<=21
 for file,b in parts.items():
     if file.endswith('.png'): continue
+    if file=='web-search.js':
+        # Allow only these four packaged navigation templates. No executable
+        # code, autocomplete, icons, or other resources come from the web.
+        for template in (b'https://www.bing.com/search?q=%s', b'https://www.google.com/search?q=%s',
+                         b'https://www.baidu.com/s?wd=%s', b'https://duckduckgo.com/?q=%s'):
+            literal=b"'"+template+b"'"
+            assert b.count(literal)==1
+            b=b.replace(literal,b"''")
+    assert not re.search(rb'\bWebSocket\s*\(|\bsendBeacon\s*\(',b)
     assert not re.search(rb'(?i)users[\\/]|(?:^|[\s"\x27])[a-z]:[\\/]|localhost|127\.0\.0\.1|\.jsonl["\x27]\s*:|fcldlcdnockfdfciplnoiogfpebgemic|https?://(?!www\.w3\.org/|\x27 \+ domain)|\bfetch\s*\(|XMLHttpRequest|history\.(delete|addUrl)|nativeMessaging|connectNative|\.exe\b',b),file
     if b'chrome.bookmarks' in b:
         assert file=='browser-client.js'

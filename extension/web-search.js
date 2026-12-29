@@ -1,0 +1,153 @@
+// No suggestions, remote icons or query history. Templates are used only by
+// the explicit submit handler; the local search pipeline never calls them.
+const engines = {
+  default: {label:'跟随 Edge'},
+  bing: {label:'Bing', template:'https://www.bing.com/search?q=%s'},
+  google: {label:'Google', template:'https://www.google.com/search?q=%s'},
+  baidu: {label:'百度', template:'https://www.baidu.com/s?wd=%s'},
+  duckduckgo: {label:'DuckDuckGo', template:'https://duckduckgo.com/?q=%s'},
+  custom: {label:'自定义'}
+};
+const key = 'archive-web-search';
+const defaults = {enabled:true, engine:'default', target:'current', template:''};
+
+// The replacement must never control the scheme, credentials, host or port.
+export function searchUrl(template, text) {
+  const invalid = new Error('请输入有效的 HTTPS 搜索网址，在域名后的路径或参数中放置一个 %s。');
+  if (typeof template !== 'string' || template.length > 4096 ||
+      template.split('%s').length !== 2 || /[\s\\]/.test(template)) throw invalid;
+  const authority = /^https:\/\/[^/?#]+(?=[/?#])/i.exec(template);
+  if (!authority || authority[0].includes('%s') || authority[0].includes('@')) throw invalid;
+  let url;
+  try {
+    url = new URL(template.replace('%s', () => encodeURIComponent(text.toWellFormed())));
+  } catch { throw invalid; }
+  if (url.protocol !== 'https:' || !url.hostname || url.username || url.password) throw invalid;
+  return url;
+}
+
+function readSettings() {
+  try {
+    const saved = JSON.parse(localStorage.getItem(key));
+    if (!saved) return defaults;
+    if (Object.hasOwn(engines,saved.engine) && ['current','new'].includes(saved.target) &&
+        typeof saved.enabled === 'boolean' && typeof saved.template === 'string') return saved;
+  } catch { /* Never switch a broken configuration to an unintended provider. */ }
+  return {...defaults,enabled:false};
+}
+
+export function bindWebSearch({notify, showPreferences}) {
+  const $ = id => document.getElementById(id);
+  const search = $('search'), quick = $('quickEngine'), submit = $('webSubmit');
+  const enabled = $('webEnabled'), engine = $('webEngine'), target = $('webTarget'), template = $('webTemplate');
+  const hint = $('webHint');
+  for (const [id,provider] of Object.entries(engines)) {
+    quick.add(new Option(provider.label,id));
+    engine.add(new Option(provider.label,id));
+  }
+  template.placeholder = engines.google.template;
+  $('webSettings').hidden = $('webHelp').hidden = false;
+  let settings = readSettings();
+  let editing = false;
+  function paint() {
+    quick.value = settings.engine;
+    $('webActions').hidden = !settings.enabled;
+    hint.hidden = false;
+    if (!settings.enabled) {
+      hint.textContent = '仅搜索本机 · 按 Enter 立即搜索';
+      return;
+    }
+    const label = settings.engine === 'default' ? 'Edge 默认引擎' :
+      settings.engine === 'custom' ? customLabel(settings.template) : engines[settings.engine].label;
+    hint.textContent = '实时搜索本机 · 按 Enter 使用 ' + label + ' 搜索' +
+      (settings.target === 'new' ? '（新标签页）' : '');
+    quick.title = '切换网络搜索引擎，选择后自动保存';
+    submit.title = '使用 ' + label + ' 搜索（Enter）';
+    submit.setAttribute('aria-label',submit.title);
+  }
+  function customLabel(value) {
+    try { return searchUrl(value,'test').hostname; }
+    catch { return '自定义引擎'; }
+  }
+  function persist(next) {
+    if (settings === next) return;
+    try { localStorage.setItem(key,JSON.stringify(next)); }
+    catch { throw new Error('无法保存网络搜索设置，请检查本地存储。'); }
+    settings = next;
+    paint();
+  }
+  function showFields() {
+    $('webOptions').hidden = !enabled.checked;
+    const custom = enabled.checked && engine.value === 'custom';
+    $('customEngine').hidden = !custom;
+    template.disabled = !custom;
+    template.setCustomValidity('');
+  }
+  function openSettings() {
+    editing = false;
+    enabled.checked = settings.enabled;
+    engine.value = settings.engine;
+    target.value = settings.target;
+    template.value = settings.template;
+    showFields();
+  }
+  function draft() {
+    if (!editing) return settings;
+    if (!enabled.checked) return {...settings,enabled:false};
+    const next = {enabled:true,engine:engine.value,target:target.value,template:template.value.trim()};
+    if (next.engine === 'custom') {
+      try { searchUrl(next.template,'test'); }
+      catch (error) {
+        template.setCustomValidity(error.message);
+        template.reportValidity();
+        return null;
+      }
+    } else next.template = settings.template;
+    return next;
+  }
+  $('webSettings').addEventListener('input', () => { editing = true; });
+  enabled.onchange = engine.onchange = showFields;
+  template.oninput = () => template.setCustomValidity('');
+  quick.onchange = () => {
+    const id = quick.value;
+    quick.value = settings.engine;
+    if (id === 'custom' && !settings.template) {
+      showPreferences();
+      editing = true;
+      engine.value = 'custom';
+      showFields();
+      template.focus();
+      return;
+    }
+    try { persist({...settings,engine:id}); }
+    catch (error) { notify(error.message,true); }
+    search.focus({preventScroll:true});
+  };
+  window.addEventListener('storage',event => {
+    if (event.key !== key && event.key !== null) return;
+    settings = readSettings();
+    paint();
+    if (!$('preferences').open || !editing) openSettings();
+  });
+
+  async function run(newTab) {
+    const text = search.value.trimStart();
+    if (!settings.enabled || !text) { search.focus(); return; }
+    const separate = newTab || settings.target === 'new';
+    try {
+      if (settings.engine === 'default') {
+        if (!chrome.search?.query) throw new Error('当前浏览器不支持默认引擎，请在搜索框右侧选择其他引擎。');
+        await chrome.search.query({text, disposition:separate ? 'NEW_TAB' : 'CURRENT_TAB'});
+        return;
+      }
+      const url = searchUrl(engines[settings.engine].template || settings.template,text).href;
+      if (separate) await chrome.tabs.create({url,active:true});
+      else location.assign(url);
+    } catch (error) {
+      notify('无法启动网络搜索。' + error.message,true);
+    }
+  }
+  submit.onclick = event => run(event.ctrlKey || event.metaKey);
+  paint();
+  return {get enabled() { return settings.enabled; },run,openSettings,draft,persist};
+}

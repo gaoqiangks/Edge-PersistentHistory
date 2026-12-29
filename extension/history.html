@@ -4,12 +4,13 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta http-equiv="x-dns-prefetch-control" content="off">
+  <meta name="referrer" content="no-referrer">
   <title>Edge历史与书签</title>
   <link rel="icon" href="icons/toolbar/black-32.png">
   <link rel="stylesheet" href="history.css">
   <link rel="stylesheet" href="appearance.css">
   <script type="module" src="appearance.js"></script>
-  <script src="history.js" defer></script>
+  <script type="module" src="history.js"></script>
 </head>
 <body>
   <svg width="0" height="0" class="symbols" aria-hidden="true" xmlns="http://www.w3.org/2000/svg">
@@ -197,8 +198,14 @@
           <div class="search-tools" role="search" aria-label="搜索历史与书签">
             <div class="search-box">
               <svg class="icon"><use href="#i-search"/></svg>
-              <input type="search" id="search" placeholder="搜索网页标题、网址或域名" aria-label="搜索历史与书签" aria-describedby="searchHint" aria-errormessage="searchError" spellcheck="false" autocomplete="off" autocapitalize="off" maxlength="65536">
+              <input type="search" id="search" placeholder="搜索网页标题、网址或域名" aria-label="搜索历史与书签" aria-describedby="webHint searchHint" aria-errormessage="searchError" spellcheck="false" autocomplete="off" autocapitalize="off" maxlength="65536">
               <kbd id="keyHint">/</kbd>
+              <div class="web-actions" id="webActions" hidden>
+                <select id="quickEngine" aria-label="网络搜索引擎"></select>
+                <button id="webSubmit" type="button" aria-label="网络搜索">
+                  <svg class="icon" aria-hidden="true" viewBox="0 0 24 24"><path d="M20 5v8a2 2 0 0 1-2 2H4m6-6-6 6 6 6"/></svg>
+                </button>
+              </div>
             </div>
             <div id="modes" role="group" aria-label="搜索模式">
               <button data-mode="fuzzy" aria-pressed="true">模糊搜索</button>
@@ -207,7 +214,10 @@
             </div>
           </div>
           <div class="search-guide">
-            <p id="searchHint"></p>
+            <div class="search-tips">
+              <p id="webHint" hidden></p>
+              <p id="searchHint"></p>
+            </div>
             <button id="searchHelp" class="text-action" aria-haspopup="dialog">搜索语法</button>
             <button id="refine" class="text-action" disabled><svg class="icon"><use href="#i-refine"/></svg>在结果中搜索</button>
           </div>
@@ -301,6 +311,10 @@
     <div class="dialog-head"><h2 id="syntaxTitle">搜索语法</h2><button class="square" data-close aria-label="关闭"><svg class="icon"><use href="#i-close"/></svg></button></div>
     <div class="dialog-body">
       <p class="hint">搜索范围包括标题、网址和域名，默认忽略大小写。</p>
+      <section id="webHelp" hidden>
+        <h3>本地与网络搜索</h3>
+        <p class="hint">输入时只搜索本机。开启网络搜索后，按 Enter 将当前输入的文字交给所选引擎，按 Ctrl+Enter 在新标签页搜索。三种匹配方式均适用，已固定的筛选条件不会发送。按 Shift+Enter 立即搜索本机，按 Esc 清空当前输入。</p>
+      </section>
       <h3>模糊搜索</h3>
       <p class="hint">字符按顺序匹配，中间可以跳过其他字符。多个词用空格分隔，默认每个词都要命中，最多 32 个词。</p>
       <dl>
@@ -373,6 +387,31 @@
           <option value="regex">正则表达式</option>
         </select>
         <p class="hint" id="defaultSearchHint">选择后自动保存，应用于当前页和以后打开的页面。搜索框旁的按钮只切换当前页的搜索方式。</p>
+        <section id="webSettings" aria-label="网络搜索" hidden>
+          <label class="web-toggle"><input type="checkbox" id="webEnabled" checked>回车执行网络搜索</label>
+          <p class="hint">输入时只搜索本机。按 Enter 或点击网络搜索按钮，才会把当前输入的文字交给所选引擎。按 Shift+Enter 立即搜索本机。</p>
+          <div id="webOptions">
+            <div class="web-options-row">
+              <div>
+                <label for="webEngine">默认搜索引擎</label>
+                <select id="webEngine"></select>
+              </div>
+              <div>
+                <label for="webTarget">搜索结果打开位置</label>
+                <select id="webTarget">
+                  <option value="current">当前标签页</option>
+                  <option value="new">新标签页</option>
+                </select>
+              </div>
+            </div>
+            <div id="customEngine" hidden>
+              <label for="webTemplate">自定义搜索网址</label>
+              <input type="text" id="webTemplate" aria-describedby="templateHint" autocomplete="off" spellcheck="false" maxlength="4096">
+              <p class="hint" id="templateHint">仅填写你信任的 HTTPS 网址。用一个 %s 表示搜索内容，不要包含账号、密码或密钥。</p>
+            </div>
+          </div>
+          <p class="hint">点击“保存设置”生效，不会更改 Edge 的默认搜索引擎。</p>
+        </section>
         <section id="appearance" aria-label="页面外观和工具栏图标">
           <fieldset id="archiveTheme" aria-describedby="themeHint">
             <legend>页面主题</legend>
@@ -443,7 +482,7 @@
             <button id="delayReset" type="button" class="text-action">恢复默认</button>
             <button id="delayApply" type="button" class="secondary">应用</button>
           </div>
-          <p class="hint" id="delayHint">停止输入后等待 0–3000 毫秒再搜索，默认 500 毫秒。按 Enter 可立即搜索。</p>
+          <p class="hint" id="delayHint">停止输入后等待 0–3000 毫秒再搜索，默认 500 毫秒。按 Shift+Enter 可立即搜索本机。</p>
           <div class="highlight-heading">
             <label for="highlightColor">高亮颜色</label>
             <button id="highlightReset" type="button" class="text-action">恢复黄色</button>

@@ -29,8 +29,8 @@ export async function verifySearch(page,shot,base){
   }
   async function query(text,paths){
     await search.fill(text);
-    // Enter submits immediately instead of leaving the previous result visible during debounce.
-    await search.press('Enter');
+    // Shift+Enter immediately submits the local query, bypassing debounce.
+    await search.press('Shift+Enter');
     return results(paths);
   }
   assert.deepEqual(await pressed(),['fuzzy']);
@@ -67,7 +67,7 @@ export async function verifySearch(page,shot,base){
   await query(base+'/ALPHA',alpha);
   await mode('regex');
   await search.fill('[');
-  await search.press('Enter');
+  await search.press('Shift+Enter');
   await page.waitForSelector('#searchError:visible');
   assert.ok((await page.textContent('#searchError')).trim());
   assert.equal(await search.getAttribute('aria-invalid'),'true');

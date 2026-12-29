@@ -17,6 +17,9 @@ try {
     & node tests/new-tab.mjs
     if ($LASTEXITCODE -ne 0) { throw 'Edge new tab test failed.' }
 
+    & node tests/web-search.mjs
+    if ($LASTEXITCODE -ne 0) { throw 'Edge web search test failed.' }
+
     & node tests/merge-history.mjs
     if ($LASTEXITCODE -ne 0) { throw 'Edge history merge test failed.' }
 
