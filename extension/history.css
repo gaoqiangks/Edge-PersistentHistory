@@ -450,6 +450,12 @@ footer button { min-width: 74px }
 .repeat-input { display: flex; align-items: center; gap: 8px; color: var(--muted) }
 #repeatSeconds { width: 112px; height: 36px; font-variant-numeric: tabular-nums; color: var(--ink) }
 #repeatSettings .merge-row { margin: 16px 0 0 }
+#resultShortcuts { margin-top: 18px; padding-top: 16px; border-top: 1px solid var(--line) }
+#resetShortcuts { margin-right: 0; padding-right: 0 }
+.shortcut-fields { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; margin-top: 11px }
+.shortcut-fields label { font-size: 13px; color: var(--muted) }
+.shortcut-fields input[readonly] { cursor: pointer; font-weight: 600; color: var(--deep); caret-color: transparent }
+#shortcutStatus:empty { display: none }
 #mergeHistory { flex-shrink: 0 }
 #mergeHistorySummary { font-weight: 600; line-height: 1.7; font-variant-numeric: tabular-nums }
 #mergeHistoryWarning { margin-top: 14px }
@@ -694,6 +700,7 @@ footer button { min-width: 74px }
   .dialog-head, .dialog-body, footer { padding: 16px 18px }
 }
 @media (max-width: 480px) {
+  .shortcut-fields { grid-template-columns: 1fr; gap: 8px }
   .date-time-options { grid-template-columns: 1fr; gap: 10px }
   .date-time-example { padding-inline: 10px }
 }

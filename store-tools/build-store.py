@@ -15,7 +15,7 @@ parts={}
 for file in ['history.css','background.js','queue.js','records.js','history.html','history.js',
              'theme.js','toolbar.js','appearance.js','appearance.css','offscreen.html','offscreen.js',
              'archive-db.js','browser-client.js','folder-sync.js','library.js','query.js','search-worker.js',
-             'newtab-entry.js','web-search.js','address.js','omnibox.js']:
+             'newtab-entry.js','web-search.js','address.js','omnibox.js','result-shortcuts.js']:
     parts[file]=(src/file).read_text(encoding='utf-8').encode()
 # Both entry points share one UI. Generate the native new tab for the source
 # directory as well as both packages without copying any user profile data.

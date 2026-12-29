@@ -1,4 +1,5 @@
 import {bindWebSearch} from './web-search.js';
+import {bindResultShortcuts} from './result-shortcuts.js';
 
 // All text from the host, including synced titles and URLs, is untrusted.
 const $ = id => document.getElementById(id);
@@ -216,7 +217,8 @@ if (localClient) chrome.storage.onChanged.addListener((changes, area) => {
 });
 
 // Preferences and backup actions
-const webSearch = localClient ? bindWebSearch({notify,showPreferences}) : null;
+const shortcuts = bindResultShortcuts(() => webSearch?.paint());
+const webSearch = localClient ? bindWebSearch({notify,showPreferences,shortcuts}) : null;
 function previewProfileDirectory() {
   const hint = $('profilePath');
   hint.hidden = !status?.profile || !localClient;
@@ -228,6 +230,7 @@ function previewProfileDirectory() {
 $('deviceName').oninput = previewProfileDirectory;
 function showPreferences() {
   closeNav();
+  $('shortcutStatus').textContent = '';
   webSearch?.openSettings();
   $('repeatSettings').hidden = !localClient;
   $('repeatSeconds').value = String(status.repeatSeconds ?? 0);
@@ -828,29 +831,35 @@ function handleInput() {
 // compositionend. Assigning .oncompositionend doesn't register a listener.
 const searchBox = $('search');
 // Keyboard navigation moves a single highlight, never the bulk checkboxes.
-let activeLink = null, pendingArrow = 0;
+let activeLink = null, pendingMove = null;
 function clearKeyboardResult() {
   activeLink?.closest('.entry').classList.remove('keyboard-active');
   activeLink?.removeAttribute('aria-current');
   activeLink = null;
-  pendingArrow = 0;
+  pendingMove = null;
   $('keyboardStatus').textContent = '';
   webSearch?.paint();
 }
-function moveKeyboardResult(direction) {
+function moveKeyboardResult(move, from = activeLink) {
+  // Resolve against the current text, even when Tab precedes the debounce.
   if (searchTimer) reload();
   const links = Array.from($('results').querySelectorAll('a.record[href]'));
   if (!links.length || $('results').inert) {
-    if (busy) pendingArrow = direction;
-    return;
+    if (busy) pendingMove = move;
+    return busy;
   }
-  const current = links.indexOf(activeLink);
-  const index = current < 0 ? (direction > 0 ? 0 : links.length-1) : current + direction;
+  const current = links.indexOf(from);
+  // A second Tab on the first item leaves the input in normal tab order.
+  if (move === 'first' && current === 0) return false;
+  const index = move === 'first' ? 0 : current < 0 ? (move > 0 ? 0 : links.length-1) : current + move;
+  if (index === links.length && cursor) {
+    pendingMove = move;
+    if (!busy) loadPage();
+    return true;
+  }
+  // Staying on the boundary keeps Enter from unexpectedly submitting a query.
+  if (!links[index]) return true;
   clearKeyboardResult();
-  if (!links[index]) {
-    window.scrollTo(0,0);
-    return;
-  }
   activeLink = links[index];
   activeLink.setAttribute('aria-current','true');
   const entry = activeLink.closest('.entry');
@@ -861,6 +870,7 @@ function moveKeyboardResult(direction) {
   const top = Math.max(0,document.querySelector('.sticky').getBoundingClientRect().bottom);
   if (rect.top < top) window.scrollBy(0,rect.top-top-5);
   else if (rect.bottom > innerHeight) window.scrollBy(0,rect.bottom-innerHeight+5);
+  return true;
 }
 
 // The search input lives in #app, which stays hidden until the first status
@@ -914,16 +924,20 @@ searchBox.addEventListener('input', event => {
 });
 searchBox.onkeydown = event => {
   if (composing || event.isComposing || event.keyCode === 229) return;
-  if (!event.ctrlKey && !event.metaKey && !event.altKey && !event.shiftKey &&
-      (event.key === 'ArrowDown' || event.key === 'ArrowUp')) {
-    event.preventDefault();
-    moveKeyboardResult(event.key === 'ArrowDown' ? 1 : -1);
+  if (event.key === 'Tab' && !event.ctrlKey && !event.metaKey && !event.altKey && !event.shiftKey) {
+    if ((searchBox.value.trim() || clauses.length) && moveKeyboardResult('first')) event.preventDefault();
     return;
   }
-  if (event.key === 'Escape' && (activeLink || pendingArrow || searchBox.value)) {
+  const direction = shortcuts.direction(event);
+  if (direction) {
+    event.preventDefault();
+    moveKeyboardResult(direction);
+    return;
+  }
+  if (event.key === 'Escape' && (activeLink || pendingMove || searchBox.value)) {
     event.preventDefault();
     event.stopPropagation();
-    if (activeLink || pendingArrow) return clearKeyboardResult();
+    if (activeLink || pendingMove) return clearKeyboardResult();
     searchBox.value = '';
     reload();
     return;
@@ -933,7 +947,7 @@ searchBox.onkeydown = event => {
   if (event.repeat) return;
   if (event.shiftKey) return reload();
   const newTab = event.ctrlKey || event.metaKey;
-  if (pendingArrow) return;
+  if (pendingMove) return;
   if (activeLink && activeLink.isConnected && webSearch) {
     return webSearch.openUrl(activeLink.href,newTab).catch(()=>notify('无法打开选中的网页。',true));
   }
@@ -1181,10 +1195,10 @@ async function loadPage({replace = false} = {}) {
       busy = false;
       if (localClient) $('bulk').inert = $('results').inert = false;
       $('loading').hidden = true;
-      if (pendingArrow) {
-        const direction = pendingArrow;
-        pendingArrow = 0;
-        if (document.activeElement === searchBox && phase !== 'error') moveKeyboardResult(direction);
+      if (pendingMove) {
+        const move = pendingMove;
+        pendingMove = null;
+        if (document.activeElement === searchBox && phase !== 'error') moveKeyboardResult(move);
       }
       if (firstPage) searchPhase(phase);
     }
@@ -1509,7 +1523,18 @@ window.addEventListener('resize', () => {
   closeMenu();
 });
 document.addEventListener('keydown', event => {
-  if ($('app').hidden || event.isComposing || document.querySelector('dialog[open]')) return;
+  if ($('app').hidden || event.defaultPrevented || event.isComposing || document.querySelector('dialog[open]')) return;
+  if ((event.altKey || event.ctrlKey || event.metaKey) &&
+      (event.target === document.body || $('results').contains(event.target))) {
+    const direction = shortcuts.direction(event);
+    if (direction) {
+      const from = event.target.closest('.entry')?.querySelector('a.record[href]');
+      event.preventDefault();
+      searchBox.focus({preventScroll:true});
+      moveKeyboardResult(direction,from);
+      return;
+    }
+  }
   if (event.key === 'Escape') {
     if (menuRow) closeMenu(true);
     else if (!$('scrim').hidden) { closeNav(); $('navOpen').focus(); }

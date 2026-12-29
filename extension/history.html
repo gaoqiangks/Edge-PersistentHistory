@@ -314,6 +314,7 @@
       <p class="hint">搜索范围包括标题、网址和域名，默认忽略大小写。</p>
       <section id="webHelp" hidden>
         <h3>输入网址或搜索</h3>
+        <p class="hint" id="shortcutHelp"></p>
         <p class="hint">输入时只搜索本机。按 ↑↓ 选择历史或书签，再按 Enter 打开。未选择时，Enter 直接打开网址，普通关键词交给所选搜索引擎。右侧箭头始终按文字搜索网络，已固定的筛选条件不会发送。</p>
         <p class="hint">Ctrl+Enter 在新标签页打开，Shift+Enter 立即搜索本机。Esc 先取消选择，再清空输入。在其他页面按 Alt+Shift+H 打开本页。也可以在 Edge 地址栏输入 h 后按 Tab，搜索本机历史和书签。</p>
       </section>
@@ -389,6 +390,24 @@
           <option value="regex">正则表达式</option>
         </select>
         <p class="hint" id="defaultSearchHint">选择后自动保存，应用于当前页和以后打开的页面。搜索框旁的按钮只切换当前页的搜索方式。</p>
+        <section id="resultShortcuts" aria-labelledby="shortcutTitle">
+          <div class="line">
+            <h3 id="shortcutTitle">搜索结果快捷键</h3>
+            <button type="button" id="resetShortcuts" class="text-action">恢复默认</button>
+          </div>
+          <div class="shortcut-fields">
+            <div>
+              <label for="prevShortcut">上一条</label>
+              <input type="text" id="prevShortcut" readonly autocomplete="off" aria-describedby="shortcutHint shortcutStatus">
+            </div>
+            <div>
+              <label for="nextShortcut">下一条</label>
+              <input type="text" id="nextShortcut" readonly autocomplete="off" aria-describedby="shortcutHint shortcutStatus">
+            </div>
+          </div>
+          <p class="hint" id="shortcutHint">点击上方的输入框，按下新组合键即可保存。用 Ctrl、Alt 或 ⌘ 搭配字母、数字或方向键，可加 Shift。Tab 选中首条匹配，↑↓ 也可切换。</p>
+          <p class="hint" id="shortcutStatus" role="status"></p>
+        </section>
         <section id="webSettings" aria-label="网络搜索" hidden>
           <label class="web-toggle"><input type="checkbox" id="webEnabled" checked>回车打开网址或搜索网络</label>
           <p class="hint">输入时只搜索本机。未选择结果时，Enter 打开网址或搜索关键词。关闭后，Enter 只搜索本机。用 ↑↓ 选择结果后，Enter 仍可打开所选网页。</p>

@@ -2,7 +2,7 @@
   "manifest_version": 3,
   "name": "Edge历史与书签",
   "description": "在本机永久保存访问历史。选择云盘同步目录，可在不同电脑间同步历史。普通新标签页提供智能框，实时搜索历史与书签，回车打开网址或搜索网络。支持 Edge 地址栏关键词搜索。书签只读，历史明文保存，卸载前请备份。",
-  "version": "1.5.1",
+  "version": "1.5.2",
   "key": "MIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEA1RLxjpLQb6crBxAVBa0oDwfa9UElP8PKg6UCjdc1bfvMWMUfn2sJn5BniENONW1/N2NIoLKvo3SHm0gTyCV5ZO4oYgxbKg2Q6azYxy1kV6Hn+y3xk9JuNUHLyOm2Y3faY824SsvSF0BW2HXjscCO1+WLHrKn+WwCwq/wYc+kL0Vc5FfvnZ71Cq0ZPi463eMMf9eEm+lZkEAMzRyTZjcv4EYXCUEMSWZfu1vnzDPmcpj7DlnB6FeGshgs7TZhxxmDqGlUukcpq9z491pgP89ev7ojAIpcvrGhfG8UEpPFGotJaf+9+1HjarJ8URc07UIqI4qpNYamIjZ+6/3WmfsQ0wIDAQAB",
   "permissions": ["history", "bookmarks", "storage", "unlimitedStorage", "alarms", "offscreen", "search"],
   "incognito": "not_allowed",

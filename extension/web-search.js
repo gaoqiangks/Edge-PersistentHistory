@@ -38,7 +38,7 @@ function readSettings() {
   return {...defaults,enabled:false};
 }
 
-export function bindWebSearch({notify, showPreferences}) {
+export function bindWebSearch({notify, showPreferences, shortcuts}) {
   const $ = id => document.getElementById(id);
   const search = $('search'), quick = $('quickEngine'), submit = $('webSubmit');
   const enabled = $('webEnabled'), engine = $('webEngine'), target = $('webTarget'), template = $('webTemplate');
@@ -56,11 +56,12 @@ export function bindWebSearch({notify, showPreferences}) {
     $('webActions').hidden = !settings.enabled;
     hint.hidden = false;
     if ($('results').querySelector('.keyboard-active a.record')) {
-      hint.textContent = 'Enter 打开选中结果 · Ctrl+Enter 新标签页打开 · Esc 取消选择';
+      hint.textContent = shortcuts.hint + ' 切换 · Enter 打开 · Ctrl+Enter 新标签页 · Esc 取消';
       return;
     }
+    const navigation = search.value.trim() ? ' · Tab 首条 · ↑↓ 切换' : ' · ↑↓ 选择结果';
     if (!settings.enabled) {
-      hint.textContent = '仅搜索本机 · Enter 立即搜索 · ↑↓ 选择结果';
+      hint.textContent = '仅搜索本机 · Enter 立即搜索' + navigation;
       return;
     }
     const label = settings.engine === 'default' ? 'Edge 默认引擎' :
@@ -69,7 +70,7 @@ export function bindWebSearch({notify, showPreferences}) {
     const action = address ? 'Enter 打开 ' + new URL(address).host :
       address === null ? '请检查网址 · Enter 只搜索本机' : 'Enter 使用 ' + label + ' 搜索';
     hint.textContent = action + (address !== null && settings.target === 'new' ? '（新标签页）' : '') +
-      ' · ↑↓ 选择结果';
+      navigation;
     quick.title = '切换网络搜索引擎，选择后自动保存';
     submit.title = '使用 ' + label + ' 搜索输入的文字';
     submit.setAttribute('aria-label',submit.title);

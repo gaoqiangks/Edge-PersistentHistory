@@ -83,23 +83,79 @@ try {
   console.log('PASS direct URL navigation, local endpoints and explicit provider override');
 
   const active=page.locator('#results .entry.keyboard-active a.record');
-  await input.fill('联动检索');
+  const searchFocused=()=>input.evaluate(el=>el===document.activeElement);
+  async function highlight(key,index){
+    await input.press(key);
+    assert.equal(await active.getAttribute('href'),matches[index]);
+    assert.equal(await page.locator('#results input:checked').count(),0);
+    assert.ok(await searchFocused());
+  }
+  // Tab before the debounce expires must pick from the new query, never a stale row.
+  await input.fill('财务');
   await input.press('Shift+Enter');
+  await page.waitForSelector('a.record[href="https://private.example.test/only"] .record-title mark');
+  await input.fill('联动检索');
+  await input.press('Tab');
   await page.waitForSelector('#results .entry[data-kind=history] .record-title mark');
   await page.waitForSelector('#results .entry[data-kind=bookmark] .record-title mark');
   const matches=await page.locator('#results .entry a.record').evaluateAll(links=>links.map(a=>a.href));
   assert.deepEqual([...matches].sort(),['https://history.example.test/visit','https://saved.example.test/bookmark']);
-  for(const [key,index] of [['ArrowDown',0],['ArrowDown',1],['ArrowUp',0]]){
-    await input.press(key);
-    assert.equal(await active.getAttribute('href'),matches[index]);
-    assert.equal(await page.locator('#results input:checked').count(),0);
-    assert.ok(await input.evaluate(el=>el===document.activeElement));
-  }
+  assert.equal(await active.getAttribute('href'),matches[0]);
+  assert.ok(await searchFocused());
+  await highlight('Alt+n',1);
+  await highlight('Alt+p',0);
+  await highlight('ArrowDown',1);
+  await highlight('ArrowUp',0);
   await input.press('Escape');
   assert.equal(await active.count(),0);
   assert.equal(await input.inputValue(),'联动检索');
   await input.press('Escape');
   assert.equal(await input.inputValue(),'');
+  await input.press('Tab');
+  assert.ok(!await searchFocused(),'Tab must leave an empty search field');
+  await input.fill('联动检索');
+  await input.press('Shift+Tab');
+  assert.ok(!await searchFocused(),'Reverse tab order remains available');
+  await input.fill('完全没有匹配的检索词');
+  await input.press('Shift+Enter');
+  await page.waitForSelector('#empty:visible');
+  await input.press('Tab');
+  assert.ok(!await searchFocused(),'Tab must leave a search with no matches');
+  assert.equal(await active.count(),0);
+  assert.deepEqual(await calls(),[]);
+  assert.deepEqual(await takeTabs(),[]);
+
+  await page.click('#settings');
+  const bindings=()=>Promise.all(['#prevShortcut','#nextShortcut'].map(id=>page.inputValue(id)));
+  const defaults=await bindings();
+  async function recordKey(id,key){
+    await page.click(id);
+    await page.keyboard.press(key);
+  }
+  await recordKey('#nextShortcut','Alt+j');
+  await recordKey('#prevShortcut','Alt+k');
+  const customKeys=await bindings();
+  await recordKey('#prevShortcut','Alt+j');
+  assert.deepEqual(await bindings(),customKeys,'Conflicting keys must leave both bindings intact');
+  await page.click('#preferences footer [data-close]');
+  await reopen();
+  await input.fill('联动检索');
+  await highlight('Tab',0);
+  await highlight('Alt+n',0); // the old next binding is no longer assigned
+  await highlight('Alt+j',1);
+  await highlight('Alt+k',0);
+  await page.click('#settings');
+  assert.deepEqual(await bindings(),customKeys);
+  await page.click('#resetShortcuts');
+  assert.deepEqual(await bindings(),defaults);
+  await page.click('#preferences footer [data-close]');
+  await highlight('Tab',0);
+  await highlight('Alt+n',1);
+  await highlight('Alt+p',0);
+  assert.deepEqual(await calls(),[]);
+  assert.deepEqual(await takeTabs(),[]);
+  console.log('PASS Tab navigation, normal focus traversal, defaults, conflicts, saved bindings and reset');
+  await input.press('Escape');
   await input.fill('联动检索');
   await input.press('Shift+Enter');
   await page.waitForSelector('#results .entry[data-kind=history] .record-title mark');
