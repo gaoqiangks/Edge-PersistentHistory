@@ -198,7 +198,7 @@
           <div class="search-tools" role="search" aria-label="搜索历史与书签">
             <div class="search-box">
               <svg class="icon"><use href="#i-search"/></svg>
-              <input type="search" id="search" placeholder="搜索网页标题、网址或域名" aria-label="搜索历史与书签" aria-describedby="webHint searchHint" aria-errormessage="searchError" spellcheck="false" autocomplete="off" autocapitalize="off" maxlength="65536">
+              <input type="search" id="search" placeholder="输入网址，搜索历史与书签或搜索网络" aria-label="输入网址或搜索历史、书签和网络" aria-controls="results" aria-describedby="webHint searchHint" aria-errormessage="searchError" spellcheck="false" autocomplete="off" autocapitalize="off" maxlength="65536">
               <kbd id="keyHint">/</kbd>
               <div class="web-actions" id="webActions" hidden>
                 <select id="quickEngine" aria-label="网络搜索引擎"></select>
@@ -221,6 +221,7 @@
             <button id="searchHelp" class="text-action" aria-haspopup="dialog">搜索语法</button>
             <button id="refine" class="text-action" disabled><svg class="icon"><use href="#i-refine"/></svg>在结果中搜索</button>
           </div>
+          <span class="sr-only" id="keyboardStatus" role="status"></span>
           <p id="searchError" role="alert" hidden></p>
           <div id="filters" hidden>
             <div id="clauses"></div>
@@ -312,8 +313,9 @@
     <div class="dialog-body">
       <p class="hint">搜索范围包括标题、网址和域名，默认忽略大小写。</p>
       <section id="webHelp" hidden>
-        <h3>本地与网络搜索</h3>
-        <p class="hint">输入时只搜索本机。开启网络搜索后，按 Enter 将当前输入的文字交给所选引擎，按 Ctrl+Enter 在新标签页搜索。三种匹配方式均适用，已固定的筛选条件不会发送。按 Shift+Enter 立即搜索本机，按 Esc 清空当前输入。</p>
+        <h3>输入网址或搜索</h3>
+        <p class="hint">输入时只搜索本机。按 ↑↓ 选择历史或书签，再按 Enter 打开。未选择时，Enter 直接打开网址，普通关键词交给所选搜索引擎。右侧箭头始终按文字搜索网络，已固定的筛选条件不会发送。</p>
+        <p class="hint">Ctrl+Enter 在新标签页打开，Shift+Enter 立即搜索本机。Esc 先取消选择，再清空输入。在其他页面按 Alt+Shift+H 打开本页。也可以在 Edge 地址栏输入 h 后按 Tab，搜索本机历史和书签。</p>
       </section>
       <h3>模糊搜索</h3>
       <p class="hint">字符按顺序匹配，中间可以跳过其他字符。多个词用空格分隔，默认每个词都要命中，最多 32 个词。</p>
@@ -388,8 +390,8 @@
         </select>
         <p class="hint" id="defaultSearchHint">选择后自动保存，应用于当前页和以后打开的页面。搜索框旁的按钮只切换当前页的搜索方式。</p>
         <section id="webSettings" aria-label="网络搜索" hidden>
-          <label class="web-toggle"><input type="checkbox" id="webEnabled" checked>回车执行网络搜索</label>
-          <p class="hint">输入时只搜索本机。按 Enter 或点击网络搜索按钮，才会把当前输入的文字交给所选引擎。按 Shift+Enter 立即搜索本机。</p>
+          <label class="web-toggle"><input type="checkbox" id="webEnabled" checked>回车打开网址或搜索网络</label>
+          <p class="hint">输入时只搜索本机。未选择结果时，Enter 打开网址或搜索关键词。关闭后，Enter 只搜索本机。用 ↑↓ 选择结果后，Enter 仍可打开所选网页。</p>
           <div id="webOptions">
             <div class="web-options-row">
               <div>
@@ -525,7 +527,7 @@
         <p id="backupPath" class="code" hidden></p>
         <div class="line"><h3>设置快捷键</h3><button class="text-action" type="button" id="shortcuts">复制地址</button></div>
         <p class="hint">在 Windows 上，焦点位于地址栏时可按 Ctrl+F6 进入页面。在页面内按 / 可回到搜索框。</p>
-        <p class="hint">打开页面时会自动选中搜索框。若 Windows 上的 Edge 仍选中地址栏，按 Ctrl+F6 即可进入搜索框。</p>
+        <p class="hint">在任意普通网页按 Alt+Shift+H 可直接打开智能搜索框。若快捷键已被占用，可在下面的页面重新指定。</p>
         <p class="hint">在 Edge 地址栏打开 <span class="code">edge://extensions/shortcuts</span>，为扩展指定快捷键。扩展不会更改 Edge 自带的历史记录快捷键。</p>
       </div>
       <footer><button type="button" class="secondary" data-close>关闭</button><button class="primary" id="save" type="submit">保存设置</button></footer>

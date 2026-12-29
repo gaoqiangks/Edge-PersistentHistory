@@ -35,6 +35,8 @@
 !/tests/records.test.mjs
 !/tests/search-ui.mjs
 !/tests/web-search.mjs
+!/tests/address.test.mjs
+!/tests/omnibox.test.mjs
 !/tests/toolbar-theme.mjs
 
 # Never commit browsing history, browser state, credentials or generated packages.

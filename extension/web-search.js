@@ -1,5 +1,7 @@
 // No suggestions, remote icons or query history. Templates are used only by
 // the explicit submit handler; the local search pipeline never calls them.
+import {addressForInput} from './address.js';
+
 const engines = {
   default: {label:'跟随 Edge'},
   bing: {label:'Bing', template:'https://www.bing.com/search?q=%s'},
@@ -53,16 +55,23 @@ export function bindWebSearch({notify, showPreferences}) {
     quick.value = settings.engine;
     $('webActions').hidden = !settings.enabled;
     hint.hidden = false;
+    if ($('results').querySelector('.keyboard-active a.record')) {
+      hint.textContent = 'Enter 打开选中结果 · Ctrl+Enter 新标签页打开 · Esc 取消选择';
+      return;
+    }
     if (!settings.enabled) {
-      hint.textContent = '仅搜索本机 · 按 Enter 立即搜索';
+      hint.textContent = '仅搜索本机 · Enter 立即搜索 · ↑↓ 选择结果';
       return;
     }
     const label = settings.engine === 'default' ? 'Edge 默认引擎' :
       settings.engine === 'custom' ? customLabel(settings.template) : engines[settings.engine].label;
-    hint.textContent = '实时搜索本机 · 按 Enter 使用 ' + label + ' 搜索' +
-      (settings.target === 'new' ? '（新标签页）' : '');
+    const address = addressForInput(search.value);
+    const action = address ? 'Enter 打开 ' + new URL(address).host :
+      address === null ? '请检查网址 · Enter 只搜索本机' : 'Enter 使用 ' + label + ' 搜索';
+    hint.textContent = action + (address !== null && settings.target === 'new' ? '（新标签页）' : '') +
+      ' · ↑↓ 选择结果';
     quick.title = '切换网络搜索引擎，选择后自动保存';
-    submit.title = '使用 ' + label + ' 搜索（Enter）';
+    submit.title = '使用 ' + label + ' 搜索输入的文字';
     submit.setAttribute('aria-label',submit.title);
   }
   function customLabel(value) {
@@ -130,24 +139,35 @@ export function bindWebSearch({notify, showPreferences}) {
     if (!$('preferences').open || !editing) openSettings();
   });
 
-  async function run(newTab) {
+  async function openUrl(url, newTab) {
+    if (newTab || settings.target === 'new') await chrome.tabs.create({url,active:true});
+    else location.assign(url);
+  }
+  async function run(newTab, forceSearch = false) {
     const text = search.value.trimStart();
     if (!settings.enabled || !text) { search.focus(); return; }
-    const separate = newTab || settings.target === 'new';
     try {
+      if (!forceSearch) {
+        const destination = addressForInput(text);
+        if (destination === null) {
+          notify('网址无效或协议不受支持，已保留本机搜索结果。',true);
+          return;
+        }
+        if (destination) return await openUrl(destination,newTab);
+      }
       if (settings.engine === 'default') {
         if (!chrome.search?.query) throw new Error('当前浏览器不支持默认引擎，请在搜索框右侧选择其他引擎。');
+        const separate = newTab || settings.target === 'new';
         await chrome.search.query({text, disposition:separate ? 'NEW_TAB' : 'CURRENT_TAB'});
         return;
       }
       const url = searchUrl(engines[settings.engine].template || settings.template,text).href;
-      if (separate) await chrome.tabs.create({url,active:true});
-      else location.assign(url);
+      await openUrl(url,newTab);
     } catch (error) {
       notify('无法启动网络搜索。' + error.message,true);
     }
   }
-  submit.onclick = event => run(event.ctrlKey || event.metaKey);
+  submit.onclick = event => run(event.ctrlKey || event.metaKey,true);
   paint();
-  return {get enabled() { return settings.enabled; },run,openSettings,draft,persist};
+  return {get enabled() { return settings.enabled; },run,openUrl,paint,openSettings,draft,persist};
 }

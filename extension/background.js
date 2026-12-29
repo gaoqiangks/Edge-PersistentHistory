@@ -1,4 +1,5 @@
 import './toolbar.js';
+import {registerOmnibox} from './omnibox.js';
 import {allowUrl, normalizeSettings, newScan, record, splitWindow, selectBatch} from './records.js';
 import * as queue from './queue.js';
 import {append, deleteVisits, previewHistoryMerge, mergeHistory, stats, getMeta, setMeta} from './archive-db.js';
@@ -376,9 +377,10 @@ async function command(input) {
   }
 }
 
+registerOmnibox();
 chrome.action.onClicked.addListener(() => chrome.tabs.create({url: page}));
 chrome.runtime.onMessage.addListener((data, sender, reply) => {
-  if (sender.id !== chrome.runtime.id || !libraryPages.includes(sender.url)) return false;
+  if (sender.id !== chrome.runtime.id || !libraryPages.includes(sender.url?.split('#',1)[0])) return false;
   command(data).then(reply, e => reply({ok: false, error: e.message}));
   return true;
 });

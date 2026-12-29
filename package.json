@@ -3,7 +3,7 @@
   "private": true,
   "type": "module",
   "scripts": {
-    "test": "node --test tests/browser-query.test.mjs tests/records.test.mjs tests/folder-sync.test.mjs tests/library.test.mjs",
+    "test": "node --test tests/browser-query.test.mjs tests/records.test.mjs tests/folder-sync.test.mjs tests/library.test.mjs tests/address.test.mjs tests/omnibox.test.mjs",
     "test:edge": "node tests/browser-store.mjs && node tests/bookmarks-ui.mjs && node tests/new-tab.mjs && node tests/web-search.mjs && node tests/merge-history.mjs && node tests/edge-folder.mjs --zip && node tests/toolbar-theme.mjs"
   },
   "devDependencies": {

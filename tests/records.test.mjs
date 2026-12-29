@@ -105,9 +105,14 @@ test('manifest identity, least privileges, no native Edge mutations or external 
   assert.equal(m.optional_host_permissions,undefined);
   assert.equal(m.chrome_settings_overrides,undefined);
   assert.equal(m.content_scripts,undefined);
-  assert.equal(m.commands._execute_action.suggested_key,undefined);
+  assert.equal(m.commands._execute_action.suggested_key.default,'Alt+Shift+H');
+  assert.deepEqual(m.omnibox,{keyword:'h'});
   const src=readdirSync(dir).filter(f=>/\.js$/.test(f)).map(f=>readFileSync(new URL(f,dir),'utf8')).join('\n');
-  assert.doesNotMatch(src,/\btabs\.(?:onCreated|onUpdated|update|remove)\b/);
+  assert.doesNotMatch(src,/\btabs\.(?:onCreated|onUpdated|remove)\b/);
+  // Only an explicit selection in the omnibox may navigate the current tab.
+  for (const file of readdirSync(dir).filter(f=>f.endsWith('.js') && f!=='omnibox.js')) {
+    assert.doesNotMatch(readFileSync(new URL(file,dir),'utf8'),/\btabs\.update\b/);
+  }
   const calls=[...src.matchAll(/chrome\.history\.(\w+)/g)].map(m=>m[1]);
   assert.deepEqual([...new Set(calls)].sort(),['getVisits','onVisited','search']);
   const bookmarks=[...src.matchAll(/chrome\.bookmarks\.(\w+)/g)].map(m=>m[1]);

@@ -190,7 +190,7 @@ async function refresh(force = false) {
     if ($('sites').open) loadSites();
     reload(true);
   } else if (force || wasHidden || !previous?.configured ||
-      (changed && !selected.size && !menuRow && scrollY < 60 && !busy && !searchTimer && !composing)) {
+      (changed && !selected.size && !activeLink && !menuRow && scrollY < 60 && !busy && !searchTimer && !composing)) {
     reload();
   }
   if (!previous && localClient) focusSearchOnOpen();
@@ -499,7 +499,7 @@ const defaultModeSelect = $('defaultSearchMode');
 const searchModes = {
   fuzzy: {
     label: '模糊',
-    placeholder: '搜索标题、网址或域名',
+    placeholder: '输入网址，搜索历史与书签或搜索网络',
     hint: '按序匹配，可不连续，如 gsch 匹配 Google Scholar。空格分词，每个词都要命中。'
   },
   exact: {
@@ -812,6 +812,7 @@ function handleInput() {
     if (count) input.setRangeText('', 0, count, 'preserve');
   }
   // Invalidate any in-flight page immediately, before the debounce interval.
+  clearKeyboardResult();
   revision++;
   clearTimeout(searchTimer);
   searchTimer = null;
@@ -826,6 +827,41 @@ function handleInput() {
 // Edge can deliver the final input with isComposing=true, then only
 // compositionend. Assigning .oncompositionend doesn't register a listener.
 const searchBox = $('search');
+// Keyboard navigation moves a single highlight, never the bulk checkboxes.
+let activeLink = null, pendingArrow = 0;
+function clearKeyboardResult() {
+  activeLink?.closest('.entry').classList.remove('keyboard-active');
+  activeLink?.removeAttribute('aria-current');
+  activeLink = null;
+  pendingArrow = 0;
+  $('keyboardStatus').textContent = '';
+  webSearch?.paint();
+}
+function moveKeyboardResult(direction) {
+  if (searchTimer) reload();
+  const links = Array.from($('results').querySelectorAll('a.record[href]'));
+  if (!links.length || $('results').inert) {
+    if (busy) pendingArrow = direction;
+    return;
+  }
+  const current = links.indexOf(activeLink);
+  const index = current < 0 ? (direction > 0 ? 0 : links.length-1) : current + direction;
+  clearKeyboardResult();
+  if (!links[index]) {
+    window.scrollTo(0,0);
+    return;
+  }
+  activeLink = links[index];
+  activeLink.setAttribute('aria-current','true');
+  const entry = activeLink.closest('.entry');
+  entry.classList.add('keyboard-active');
+  webSearch?.paint();
+  $('keyboardStatus').textContent = '第 ' + (index+1) + ' 项，' + activeLink.querySelector('.record-title').textContent;
+  const rect = entry.getBoundingClientRect();
+  const top = Math.max(0,document.querySelector('.sticky').getBoundingClientRect().bottom);
+  if (rect.top < top) window.scrollBy(0,rect.top-top-5);
+  else if (rect.bottom > innerHeight) window.scrollBy(0,rect.bottom-innerHeight+5);
+}
 
 // The search input lives in #app, which stays hidden until the first status
 // reply. Focus it once on first display, never during later archive refreshes.
@@ -867,7 +903,10 @@ searchBox.addEventListener('compositionstart', () => {
   handleInput();
 });
 searchBox.addEventListener('compositionend', finishComposition);
-searchBox.addEventListener('blur', finishComposition);
+searchBox.addEventListener('blur', () => {
+  finishComposition();
+  clearKeyboardResult();
+});
 searchBox.addEventListener('input', event => {
   // Also recover if composition ended without a final composition event.
   composing = event.isComposing === true;
@@ -875,9 +914,16 @@ searchBox.addEventListener('input', event => {
 });
 searchBox.onkeydown = event => {
   if (composing || event.isComposing || event.keyCode === 229) return;
-  if (event.key === 'Escape' && searchBox.value) {
+  if (!event.ctrlKey && !event.metaKey && !event.altKey && !event.shiftKey &&
+      (event.key === 'ArrowDown' || event.key === 'ArrowUp')) {
+    event.preventDefault();
+    moveKeyboardResult(event.key === 'ArrowDown' ? 1 : -1);
+    return;
+  }
+  if (event.key === 'Escape' && (activeLink || pendingArrow || searchBox.value)) {
     event.preventDefault();
     event.stopPropagation();
+    if (activeLink || pendingArrow) return clearKeyboardResult();
     searchBox.value = '';
     reload();
     return;
@@ -885,8 +931,14 @@ searchBox.onkeydown = event => {
   if (event.key !== 'Enter' || event.altKey) return;
   event.preventDefault();
   if (event.repeat) return;
-  if (!webSearch?.enabled || event.shiftKey || !searchBox.value.trim()) return reload();
-  webSearch.run(event.ctrlKey || event.metaKey);
+  if (event.shiftKey) return reload();
+  const newTab = event.ctrlKey || event.metaKey;
+  if (pendingArrow) return;
+  if (activeLink && activeLink.isConnected && webSearch) {
+    return webSearch.openUrl(activeLink.href,newTab).catch(()=>notify('无法打开选中的网页。',true));
+  }
+  if (!webSearch?.enabled || !searchBox.value.trim()) return reload();
+  webSearch.run(newTab);
 };
 
 
@@ -894,7 +946,7 @@ searchBox.onkeydown = event => {
 function webLink(value) {
   try {
     const u = new URL(value);
-    if (u.protocol === 'http:' || u.protocol === 'https:') return u.href;
+    if ((u.protocol === 'http:' || u.protocol === 'https:') && !u.username && !u.password) return u.href;
   } catch { /* malformed URL from another machine */ }
   return '';
 }
@@ -1030,6 +1082,7 @@ function emptyState(title, text, action, label) {
   $('empty').hidden = false;
 }
 function reload(keepView = false) {
+  clearKeyboardResult();
   if (composing) {
     if (keepView) clearRows();
     return;
@@ -1128,6 +1181,11 @@ async function loadPage({replace = false} = {}) {
       busy = false;
       if (localClient) $('bulk').inert = $('results').inert = false;
       $('loading').hidden = true;
+      if (pendingArrow) {
+        const direction = pendingArrow;
+        pendingArrow = 0;
+        if (document.activeElement === searchBox && phase !== 'error') moveKeyboardResult(direction);
+      }
       if (firstPage) searchPhase(phase);
     }
   }
@@ -1465,4 +1523,28 @@ document.addEventListener('keydown', event => {
   }
 });
 
-refresh();
+// Address-bar searches are local. Use the same mode and scope as the
+// suggestions, without changing the user's saved view or search preference.
+async function takeOmniboxQuery() {
+  const token = /^#omnibox=([a-f0-9-]{36})$/.exec(location.hash)?.[1];
+  if (!localClient || !token) return;
+  history.replaceState(null,'',location.pathname);
+  const key = 'omnibox:' + token;
+  const data = await chrome.storage.session.get(key);
+  await chrome.storage.session.remove(key);
+  if (typeof data[key] !== 'string') return;
+  scope = 'all';
+  mode = 'fuzzy';
+  clauses = [];
+  exact = {};
+  period = 'all';
+  $('device').value = $('bookmarkFolder').value = '';
+  searchBox.value = data[key];
+  paintMode();
+  if (status?.connected) reload();
+}
+function handoffFailed() {
+  notify('未能读取地址栏中的搜索词，请在此页重新输入。',true);
+}
+window.addEventListener('hashchange',()=>takeOmniboxQuery().catch(handoffFailed));
+takeOmniboxQuery().catch(handoffFailed).finally(()=>refresh());

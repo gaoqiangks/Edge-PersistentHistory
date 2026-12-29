@@ -15,7 +15,7 @@ parts={}
 for file in ['history.css','background.js','queue.js','records.js','history.html','history.js',
              'theme.js','toolbar.js','appearance.js','appearance.css','offscreen.html','offscreen.js',
              'archive-db.js','browser-client.js','folder-sync.js','library.js','query.js','search-worker.js',
-             'newtab-entry.js','web-search.js']:
+             'newtab-entry.js','web-search.js','address.js','omnibox.js']:
     parts[file]=(src/file).read_text(encoding='utf-8').encode()
 # Both entry points share one UI. Generate the native new tab for the source
 # directory as well as both packages without copying any user profile data.
@@ -37,6 +37,7 @@ for size in (16,20,24,32,40,48,64,128):
             parts[name]=(src/name).read_bytes()
 assert manifest['version']==version and manifest['name']==cfg['name']
 assert manifest['chrome_url_overrides']=={'newtab':'newtab.html'}
+assert manifest['omnibox']=={'keyword':'h'}
 assert 'chrome_settings_overrides' not in manifest
 assert 'optional_permissions' not in manifest and 'optional_permissions' not in cfg
 assert 'tabs' not in manifest['permissions']
@@ -51,6 +52,10 @@ assert len(cfg['short'])<=132 and len(cfg['terms'])<=7 and max(map(len,cfg['term
 assert sum(len(w.split()) for w in cfg['terms'])<=21
 for file,b in parts.items():
     if file.endswith('.png'): continue
+    if file=='address.js':
+        # The parser recognizes local hostnames typed by the user. Do not
+        # exempt bundled URLs, clients, or the other runtime modules.
+        b=b.replace(b'/^localhost',b'/^localname')
     if file=='web-search.js':
         # Allow only these four packaged navigation templates. No executable
         # code, autocomplete, icons, or other resources come from the web.

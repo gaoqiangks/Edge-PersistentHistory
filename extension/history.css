@@ -344,6 +344,8 @@ kbd { font: 13px/22px Consolas, monospace; text-align: center; flex: 0 0 24px; b
 }
 .entry:hover, .entry:focus-within { background-color: #f8fafa }
 .entry:has(input:checked) { background-color: #edf8f6 }
+.entry.keyboard-active { outline: 2px solid var(--accent); outline-offset: -2px; background: var(--tint) }
+.sr-only { position: absolute; width: 1px; height: 1px; padding: 0; overflow: hidden; clip-path: inset(50%); white-space: nowrap }
 .entry input { flex-shrink: 0 }
 .entry time, #dateTimePreview {
   flex: none; font-variant-numeric: tabular-nums; color: var(--ink); font-size: 13px;
