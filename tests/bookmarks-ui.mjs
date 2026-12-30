@@ -1,5 +1,5 @@
 // Run with node tests/bookmarks-ui.mjs. Only this disposable, sync-disabled
-// profile creates fixture bookmarks. The extension itself must stay read-only.
+// profile creates fixture bookmarks. Bookmark access must be read-only by default.
 import {strict as assert} from 'node:assert';
 import {readFileSync} from 'node:fs';
 import {createServer} from 'node:http';

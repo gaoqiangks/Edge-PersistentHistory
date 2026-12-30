@@ -23,6 +23,9 @@ try {
     & node tests/merge-history.mjs
     if ($LASTEXITCODE -ne 0) { throw 'Edge history merge test failed.' }
 
+    & node tests/native-delete.mjs
+    if ($LASTEXITCODE -ne 0) { throw 'Edge native deletion test failed.' }
+
     & node tests/edge-folder.mjs --zip
     if ($LASTEXITCODE -ne 0) { throw 'Edge folder sync test failed.' }
 

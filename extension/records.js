@@ -4,6 +4,11 @@ export const newProfile = () => hex(crypto.getRandomValues(new Uint8Array(16)));
 
 export function normalizeSettings(input, old) {
   if (typeof input.enabled !== 'boolean') throw new Error('请选择是否启用归档。');
+  const deletion = {};
+  for (const key of ['syncDeleteBookmarks','syncDeleteHistory']) {
+    if (Object.hasOwn(input,key) && typeof input[key] !== 'boolean') throw new Error('同步删除选项无效。');
+    deletion[key] = input[key] ?? (old[key] === true);
+  }
   const deviceName = String(input.deviceName ?? old.deviceName).trim();
   if (deviceName.length > 48 || /[<>:"/\\|?*\u0000-\u001f\u007f]|\.$/.test(deviceName))
     throw new Error('请使用不超过 48 个字符、不含路径符号的设备名。');
@@ -30,7 +35,7 @@ export function normalizeSettings(input, old) {
     }
   });
   return {
-    ...old, configured: true, enabled: input.enabled, deviceName, backupDays,
+    ...old, ...deletion, configured: true, enabled: input.enabled, deviceName, backupDays,
     repeatSeconds, repeatSince: repeatSeconds ? repeatSince : 0,
     exclude: [...new Set(normalized)].join('\n'), profile: old.profile || newProfile()
   };

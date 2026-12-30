@@ -50,7 +50,7 @@ export function desktop(suite, useZip = true) {
       channel:'msedge',executablePath:process.env.EDGE_EXECUTABLE || undefined,
       headless:true,locale:'zh-CN',ignoreDefaultArgs:['--disable-extensions'],
       args:[...(seed ? ['--disable-extensions'] : ['--disable-extensions-except='+ext,'--load-extension='+ext]),
-        ...(suite==='websearch' ? ['--host-resolver-rules=MAP * ~NOTFOUND'] : []),
+        ...(['websearch','native-delete'].includes(suite) ? ['--host-resolver-rules=MAP * ~NOTFOUND'] : []),
         '--no-first-run','--disable-sync','--disable-default-apps','--disable-background-networking',
         '--no-default-browser-check','--disable-gpu','--disable-component-update'],
       env:{...process.env,OneDrive:'',OneDriveConsumer:'',OneDriveCommercial:'',

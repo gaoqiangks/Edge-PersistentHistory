@@ -25,6 +25,9 @@ try {
   const append = rows => page.evaluate(async batch=>(await import('./archive-db.js')).append(batch),rows);
   await idle();
   const initial = await cmd('status');
+  // A merge and a repeat-visit policy are not manual deletions. Even with
+  // both opt-ins enabled, neither may mutate native Edge records.
+  assert.equal((await cmd('configure',{enabled:true,syncDeleteBookmarks:true,syncDeleteHistory:true})).ok,true);
 
   // A real Edge visit in this profile must stay in Edge, but not reappear on rescan.
   const origin = 'https://merge.example.test/';

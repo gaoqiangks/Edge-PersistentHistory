@@ -182,6 +182,12 @@ async function refresh(force = false) {
   $('setup').hidden = true;
   $('app').hidden = false;
   paintStatus(s);
+  if (previous && (previous.syncDeleteBookmarks !== s.syncDeleteBookmarks ||
+                   previous.syncDeleteHistory !== s.syncDeleteHistory)) {
+    closeStaleActions();
+    paintScope();
+    selectionState();
+  }
   const changed = previous?.count !== s.count || previous?.scanning !== s.scanning ||
     previous?.connected !== s.connected || previous?.enabled !== s.enabled || viewDay !== dayKey(new Date());
   const deleted = deletionPending || (previous?.connected && previous.deletionVersion !== s.deletionVersion);
@@ -213,7 +219,8 @@ document.addEventListener('visibilitychange', () => {
   else refresh();
 });
 if (localClient) chrome.storage.onChanged.addListener((changes, area) => {
-  if (area === 'local' && !document.hidden && (changes.waiting || changes.folderSnoozeUntil)) refresh();
+  if (area === 'local' && !document.hidden && (changes.waiting || changes.folderSnoozeUntil ||
+      changes.syncDeleteBookmarks || changes.syncDeleteHistory)) refresh();
 });
 
 // Preferences and backup actions
@@ -230,6 +237,10 @@ function previewProfileDirectory() {
 $('deviceName').oninput = previewProfileDirectory;
 function showPreferences() {
   closeNav();
+  $('deleteSettings').hidden = !localClient;
+  for (const key of ['syncDeleteBookmarks','syncDeleteHistory']) {
+    $(key).defaultChecked = $(key).checked = status[key] === true;
+  }
   $('shortcutStatus').textContent = '';
   webSearch?.openSettings();
   $('repeatSettings').hidden = !localClient;
@@ -252,7 +263,13 @@ $('preferencesForm').onsubmit = event => {
   if (webSearch && !webDraft) return;
   const delay = $('delayInput').valueAsNumber;
   act($('save'), async () => {
+    // Do not overwrite another tab's choices while saving unrelated settings.
+    const deletion = {};
+    for (const key of ['syncDeleteBookmarks','syncDeleteHistory']) {
+      if ($(key).checked !== $(key).defaultChecked) deletion[key] = $(key).checked;
+    }
     await send('configure', {
+      ...deletion,
       deviceName: $('deviceName').value, exclude: $('exclude').value,
       repeatSeconds: $('repeatSeconds').valueAsNumber,
       enabled: status.enabled, backupDays: Number($('backupDays').value)
@@ -598,7 +615,10 @@ function paintScope() {
   $('rescan').hidden = $('deviceGroup').hidden = bookmarks;
   $('bookmarkWarning').hidden = !bookmarkInfo?.error || scope === 'history';
   $('intro').hidden = bookmarks || introClosed || !status?.enabled;
-  $('deleteSelected').hidden = !localClient || bookmarks;
+  $('deleteSelected').hidden = !localClient || (bookmarks && !status?.syncDeleteBookmarks);
+  $('bookmarkAccess').textContent = status?.syncDeleteBookmarks
+    ? '删除书签会同步到 Edge 收藏夹。日期为书签添加时间。'
+    : '只读显示 Edge 收藏夹。日期为书签添加时间。';
   $('results').setAttribute('aria-label',scope === 'all' ? '历史和书签' : scopeNames[scope]);
 }
 function chooseScope(next) {
@@ -1219,8 +1239,9 @@ function selectionState() {
   $('selectLoaded').checked = !!rows.size && selected.size === rows.size;
   $('selectLoaded').indeterminate = !!selected.size && selected.size < rows.size;
   $('openSelected').disabled = $('saveSelected').disabled = $('cancelSelection').disabled = !any;
-  $('deleteSelected').disabled = !any || includesBookmark;
-  $('deleteSelected').title = includesBookmark ? '书签只读。取消勾选书签后可删除历史记录。' : '删除选中';
+  const readOnly = includesBookmark && !status?.syncDeleteBookmarks;
+  $('deleteSelected').disabled = !any || readOnly;
+  $('deleteSelected').title = readOnly ? '书签只读。取消勾选书签或在归档设置中开启同步删除书签。' : '删除选中';
 }
 function selectAll(checked) {
   selected.clear();
@@ -1248,7 +1269,7 @@ $('openSelected').onclick = () => act($('openSelected'), async () => {
   }
   notify(skipped ? '有 ' + countText(skipped) + '链接无法直接打开。' : '已在新标签页打开所选网页。');
 }).finally(selectionState);
-let menuRow, menuAnchor;
+let menuRow, menuAnchor, menuScrollY;
 function closeMenu(returnFocus = false) {
   $('menu').hidden = true;
   menuAnchor?.setAttribute('aria-expanded', 'false');
@@ -1257,11 +1278,18 @@ function closeMenu(returnFocus = false) {
 }
 function openMenu(entry, x, y) {
   closeMenu();
+  menuScrollY = scrollY;
   menuRow = rows.get(entry.dataset.id);
   menuAnchor = entry.querySelector('button');
   menuAnchor.setAttribute('aria-expanded', 'true');
   const menu = $('menu');
-  menu.querySelector('[data-action=delete]').hidden = !localClient || menuRow.kind === 'bookmark';
+  const remove = menu.querySelector('[data-action=delete]');
+  const bookmark = menuRow.kind === 'bookmark';
+  remove.hidden = !localClient || (bookmark && !status.syncDeleteBookmarks);
+  $('deleteLabel').textContent = bookmark ? '删除 Edge 书签'
+    : status.syncDeleteHistory ? '删除归档及 Edge 历史' : '删除此条记录';
+  remove.title = bookmark ? '立即从 Edge 收藏夹删除此书签' : status.syncDeleteHistory
+    ? '立即删除这条归档，并同步删除 Edge 中对应的单次访问' : '立即从本机归档删除此条记录，不影响 Edge 历史';
   menu.querySelector('[data-action=domain]').disabled = !menuRow.domain;
   menu.hidden = false;
   const rect = menuAnchor.getBoundingClientRect();
@@ -1292,8 +1320,7 @@ $('menu').onclick = event => {
   if (action === 'copy') return copy(r.url);
   // A menu command always targets just this visit, regardless of other checks.
   if (action === 'delete') {
-    if (r.kind !== 'bookmark') return act(button, () => removeFromArchive([r.id]));
-    return;
+    return act(button, () => deleteSelection(deletionRequest([r.id])));
   }
   exact = {[action]: r[action]};
   period = 'all';
@@ -1305,11 +1332,12 @@ $('menu').onclick = event => {
 document.addEventListener('pointerdown', event => {
   if (menuRow && !$('menu').contains(event.target) && !menuAnchor.contains(event.target)) closeMenu();
 });
-window.addEventListener('scroll', () => { if (menuRow) closeMenu(); }, {passive: true});
+// A queued scroll event from bringing the row into view can arrive after the click.
+window.addEventListener('scroll', () => { if (menuRow && scrollY !== menuScrollY) closeMenu(); }, {passive: true});
 
 // Only the extension has a writable archive. Never send visit IDs or titles
 // to another page. Each page reconciles its own selection against fresh rows.
-let deletionPending = false, deleteIds = null;
+let deletionPending = false, pendingDelete = null;
 const deletionChannel = localClient ? new BroadcastChannel('archive-deletions') : null;
 if (localClient) {
   deletionChannel.onmessage = () => {
@@ -1334,18 +1362,50 @@ async function refreshAfterDeletion(deleted) {
   if (deleted) deletionChannel.postMessage('refresh');
   await refresh();
 }
-async function removeFromArchive(ids, dialog) {
-  if (!localClient || !ids.length || ids.some(id => rows.get(id)?.kind === 'bookmark')) return;
-  const {deleted} = await send('deleteVisits', {ids});
+function deletionRequest(selection) {
+  if (!localClient || !selection.length) return null;
+  const ids = [], bookmarks = [];
+  for (const id of selection) {
+    const row = rows.get(id);
+    if (!row) return null;
+    if (row.kind === 'bookmark') {
+      if (!status.syncDeleteBookmarks) return null;
+      const {url,title,time,parentId} = row;
+      bookmarks.push({id,url,title,time,parentId});
+    } else ids.push(id);
+  }
+  return {ids, bookmarks, syncDeleteHistory:status.syncDeleteHistory === true};
+}
+async function deleteSelection(request, dialog) {
+  if (!request) return;
+  const result = await send('deleteItems', request);
   dialog?.close();
-  await refreshAfterDeletion(deleted);
-  notify(deleted ? '已从本机归档删除 ' + countText(deleted) + '记录。' : '所选记录已不在本机归档中。');
+  if (request.bookmarks.length) await (await localClient).refreshBookmarks();
+  await refreshAfterDeletion(result.deleted);
+  const messages = [];
+  if (result.deleted) messages.push('已删除本机归档 ' + countText(result.deleted));
+  if (result.edgeVisits) messages.push('已删除 Edge 历史 ' + countText(result.edgeVisits));
+  if (result.bookmarks) messages.push('已删除 Edge 书签 ' + countText(result.bookmarks));
+  if (result.archiveOnly) messages.push(countText(result.archiveOnly) + '未匹配本机 Edge 访问，仅删除归档');
+  if (result.ambiguous) messages.push(countText(result.ambiguous) + '无法唯一匹配，已跳过');
+  if (result.failed) messages.push(countText(result.failed) + '未能删除，请刷新后重试');
+  notify(messages.length ? messages.join('。') + '。' : '所选记录已不在本机归档中。',
+    !!(result.ambiguous || result.failed));
 }
 $('deleteSelected').onclick = () => {
   const ids = [...selected];
-  if (!localClient || !ids.length || ids.some(id => !rows.has(id) || rows.get(id).kind === 'bookmark')) return;
-  deleteIds = ids;
-  $('deleteTitle').textContent = '从本机归档删除 ' + countText(ids.length) + '记录？';
+  pendingDelete = deletionRequest(ids);
+  if (!pendingDelete) return;
+  const visits = pendingDelete.ids.length, bookmarks = pendingDelete.bookmarks.length;
+  const syncHistory = visits && pendingDelete.syncDeleteHistory;
+  $('deleteTitle').textContent = '确认删除选中的 ' + countText(ids.length) + '记录？';
+  const details = [];
+  if (bookmarks) details.push('从 Edge 收藏夹删除 ' + countText(bookmarks) + '书签。');
+  if (visits) details.push('从本机归档删除 ' + countText(visits) + '历史。' +
+    (syncHistory ? '同时删除 Edge 中对应的单次访问，无法唯一匹配时会跳过。' : '保留 Edge 原始历史。'));
+  if (bookmarks || syncHistory) details.push('如果 Edge 已开启同步，更改可能传到其他设备。');
+  if (visits) details.push('保留归档目录中的文件和已有备份。删除后，同一次访问不会自动补录。');
+  $('deleteNote').textContent = details.join('\n');
   const record = $('deleteRecord');
   const single = ids.length === 1 ? rows.get(ids[0]) : null;
   record.hidden = !single;
@@ -1354,17 +1414,17 @@ $('deleteSelected').onclick = () => {
 };
 $('deleteDialog').onclose = () => {
   if ($('deleteDialog').open) return;
-  deleteIds = null;
+  pendingDelete = null;
   $('deleteRecord').textContent = '';
 };
 $('deleteDialog').oncancel = event => {
   if ($('confirmDelete').disabled) event.preventDefault();
 };
 $('confirmDelete').onclick = () => act($('confirmDelete'), async () => {
-  if (!deleteIds || !$('deleteDialog').open) return;
+  if (!pendingDelete || !$('deleteDialog').open) return;
   $('cancelDelete').disabled = true;
   try {
-    await removeFromArchive(deleteIds, $('deleteDialog'));
+    await deleteSelection(pendingDelete, $('deleteDialog'));
   } finally {
     $('cancelDelete').disabled = false;
   }

@@ -12,7 +12,7 @@ export function bookmarkRows(tree) {
       try { domain = new URL(node.url).hostname.toLowerCase(); } catch {}
       const time = Number.isFinite(node.dateAdded) && node.dateAdded > 0 && node.dateAdded <= 8640000000000000
         ? Math.trunc(node.dateAdded) : 0;
-      rows.push({kind:'bookmark', id:'bookmark:' + node.id, time, url:node.url,
+      rows.push({kind:'bookmark', id:'bookmark:' + node.id, parentId:node.parentId, time, url:node.url,
         domain, title:node.title || '', folder:folder || '根目录', device:'', isLocal:true});
     } else if (node.children) {
       const path = [folder, node.title].filter(Boolean).join(' / ');

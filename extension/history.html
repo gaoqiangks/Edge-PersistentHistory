@@ -120,7 +120,7 @@
           <p>可选择空目录或已有的归档目录。扩展会自动合并已有记录并去重。跨设备传输文件需要同步工具。</p>
         </div>
         <div class="privacy"><svg class="icon"><use href="#i-shield"/></svg>
-          <p>访问时间、标题和完整网址（含查询参数）以明文保存在本机。请使用仅自己可访问的专用目录。书签从 Edge 只读获取，不写入历史归档。</p>
+          <p>访问时间、标题和完整网址（含查询参数）以明文保存在本机。请使用仅自己可访问的专用目录。书签默认只读，不写入历史归档。</p>
         </div>
         <button id="chooseFolder" class="primary" hidden><svg class="icon"><use href="#i-folder"/></svg>选择归档目录</button>
         <button id="retry" class="primary" hidden><svg class="icon"><use href="#i-refresh"/></svg>重新连接</button>
@@ -164,7 +164,7 @@
           <select id="bookmarkFolder"><option value="">全部文件夹</option></select>
           <svg class="icon"><use href="#i-down"/></svg>
         </div>
-        <p class="hint">只读显示 Edge 收藏夹。日期为书签添加时间。</p>
+        <p class="hint" id="bookmarkAccess">只读显示 Edge 收藏夹。日期为书签添加时间。</p>
       </div>
       <div class="rail-bottom">
         <button class="state" id="statusButton" aria-haspopup="dialog">
@@ -253,7 +253,7 @@
         <section id="intro" aria-label="自动归档说明" hidden>
           <svg class="icon"><use href="#i-shield"/></svg>
           <div>
-            <p><strong>已开启本机历史归档。</strong>访问时间、标题和完整网址以明文保存在此扩展中。书签从 Edge 只读获取，不写入归档。卸载扩展或删除浏览器配置会丢失本机归档。<span id="syncIntro"></span></p>
+            <p><strong>已开启本机历史归档。</strong>访问时间、标题和完整网址以明文保存在此扩展中。书签直接来自 Edge 收藏夹，不写入归档。卸载扩展或删除浏览器配置会丢失本机归档。<span id="syncIntro"></span></p>
             <div class="intro-actions">
               <button id="introFolder" class="text-action">选择归档目录</button>
               <button id="introPreferences" class="text-action" aria-haspopup="dialog">归档设置</button>
@@ -281,7 +281,7 @@
     <button data-action="domain"><svg class="icon"><use href="#i-globe"/></svg>查看同一网站</button>
     <button data-action="url"><svg class="icon"><use href="#i-history"/></svg>查看历次访问</button>
     <button data-action="copy"><svg class="icon"><use href="#i-copy"/></svg>复制链接</button>
-    <button class="danger" data-action="delete" title="立即从本机归档删除此条记录，不影响 Edge 历史" hidden><svg class="icon" aria-hidden="true"><use href="#i-trash"/></svg>删除此条记录</button>
+    <button class="danger" data-action="delete" title="立即从本机归档删除此条记录，不影响 Edge 历史" hidden><svg class="icon" aria-hidden="true"><use href="#i-trash"/></svg><span id="deleteLabel">删除此条记录</span></button>
   </div>
   <dialog id="deleteDialog" aria-labelledby="deleteTitle" aria-describedby="deleteRecord deleteNote">
     <div class="dialog-head"><h2 id="deleteTitle"></h2></div>
@@ -376,6 +376,14 @@
             <div><h3>已有历史</h3><p class="hint">每个完整网址只留最近一次访问，可先预览。</p></div>
             <button class="secondary" id="mergeHistory" type="button">合并历史</button>
           </div>
+        </section>
+        <section id="deleteSettings" aria-labelledby="deleteSettingsTitle" hidden>
+          <h3 id="deleteSettingsTitle">同步删除到 Edge</h3>
+          <label class="web-toggle"><input id="syncDeleteBookmarks" type="checkbox" aria-describedby="deleteBookmarksHint">删除书签时，同时从 Edge 收藏夹删除</label>
+          <p class="hint" id="deleteBookmarksHint">关闭时书签只读。开启后只删除选中的书签，其他文件夹里的同网址书签不受影响。</p>
+          <label class="web-toggle"><input id="syncDeleteHistory" type="checkbox" aria-describedby="deleteHistoryHint">删除历史时，同时从 Edge 历史记录删除</label>
+          <p class="hint" id="deleteHistoryHint">关闭时只删除本机归档。开启后仅同步删除能核实的单次访问。合并历史和重复访问间隔不影响 Edge。</p>
+          <p class="hint" id="deleteSyncHint">点击“保存设置”后生效。单条菜单删除立即执行，批量删除需要确认。若 Edge 开启同步，更改可能传到其他设备。</p>
         </section>
         <label for="newTabFocus">新标签页焦点</label>
         <select id="newTabFocus" aria-describedby="newTabFocusHint">

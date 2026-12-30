@@ -15,7 +15,7 @@ parts={}
 for file in ['history.css','background.js','queue.js','records.js','history.html','history.js',
              'theme.js','toolbar.js','appearance.js','appearance.css','offscreen.html','offscreen.js',
              'archive-db.js','browser-client.js','folder-sync.js','library.js','query.js','search-worker.js',
-             'newtab-entry.js','web-search.js','address.js','omnibox.js','result-shortcuts.js']:
+             'newtab-entry.js','web-search.js','address.js','omnibox.js','result-shortcuts.js','native-delete.js']:
     parts[file]=(src/file).read_text(encoding='utf-8').encode()
 # Both entry points share one UI. Generate the native new tab for the source
 # directory as well as both packages without copying any user profile data.
@@ -64,7 +64,11 @@ for file,b in parts.items():
             literal=b"'"+template+b"'"
             assert b.count(literal)==1
             b=b.replace(literal,b"''")
-    assert not re.search(rb'\bWebSocket\s*\(|\bsendBeacon\s*\(',b)
+    if file=='native-delete.js':
+        for call in (b'api.history.deleteRange(range)', b'api.bookmarks.remove(id)'):
+            assert b.count(call)==1
+            b=b.replace(call,b'')
+    assert not re.search(rb'bookmarks\.(remove|create|move|update)|\bWebSocket\s*\(|\bsendBeacon\s*\(',b)
     assert not re.search(rb'(?i)users[\\/]|(?:^|[\s"\x27])[a-z]:[\\/]|localhost|127\.0\.0\.1|\.jsonl["\x27]\s*:|fcldlcdnockfdfciplnoiogfpebgemic|https?://(?!www\.w3\.org/|\x27 \+ domain)|\bfetch\s*\(|XMLHttpRequest|history\.(delete|addUrl)|nativeMessaging|connectNative|\.exe\b',b),file
     if b'chrome.bookmarks' in b:
         assert file=='browser-client.js'

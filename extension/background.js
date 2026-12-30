@@ -1,5 +1,6 @@
 import './toolbar.js';
 import {registerOmnibox} from './omnibox.js';
+import {deleteItems} from './native-delete.js';
 import {allowUrl, normalizeSettings, newScan, record, splitWindow, selectBatch} from './records.js';
 import * as queue from './queue.js';
 import {append, deleteVisits, previewHistoryMerge, mergeHistory, stats, getMeta, setMeta} from './archive-db.js';
@@ -10,6 +11,7 @@ const libraryPages = [page, chrome.runtime.getURL('newtab.html')];
 const ownOrigin = chrome.runtime.getURL('');
 const include = (url, settings) => allowUrl(url, settings.exclude) && !url.startsWith(ownOrigin);
 const defaults = {
+  syncDeleteHistory:false, syncDeleteBookmarks:false,
   repeatSeconds: 0, repeatSince: 0,
   configured: false, enabled: false, profile: '', deviceName: '', exclude: '', backupDays: 0,
   lastScan: 0, lastSync: 0, lastBackup: 0, backupFrom: 0, backupAttempt: 0, scan: null, syncDue: false,
@@ -316,6 +318,7 @@ async function status() {
     mirroring:!!s.activeRoot && s.enabled && !s.syncFault && (s.mirrorDue || s.syncDue),
     warning: [...new Set(warnings.filter(Boolean))].join(' '),
     configured: s.configured, enabled: s.enabled, deviceName: s.deviceName,
+    syncDeleteHistory:s.syncDeleteHistory === true, syncDeleteBookmarks:s.syncDeleteBookmarks === true,
     exclude: s.exclude, backupDays: s.backupDays, lastBackup: s.lastBackup, repeatSeconds:s.repeatSeconds,
     scanning: s.enabled && Boolean(s.scan), progress: s.scan?.progress || 0,
     lastScan: s.lastScan, pending: live + rows
@@ -348,6 +351,7 @@ async function command(input) {
   });
   if (!(await state()).configured) throw new Error('归档正在初始化，请稍后重试。');
   switch (input.op) {
+    case 'deleteItems': return exclusive(async () => ({ok:true, ...await deleteItems(input,await state())}));
     case 'deleteVisits': return exclusive(async () => ({ok:true, deleted:await deleteVisits(input.ids)}));
     case 'previewHistoryMerge': return {ok:true, preview:await previewHistoryMerge()};
     case 'mergeHistory': return exclusive(async () => ({ok:true, removed:await mergeHistory(input.preview)}));

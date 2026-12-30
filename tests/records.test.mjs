@@ -4,6 +4,7 @@ import {readFileSync, readdirSync} from 'node:fs';
 import {createHash} from 'node:crypto';
 import {normalizeSettings, allowUrl, selectBatch, newScan, splitWindow, record} from '../extension/records.js';
 import {searchUrl} from '../extension/web-search.js';
+import {deleteItems} from '../extension/native-delete.js';
 
 test('web search encodes just the submitted text and keeps the HTTPS provider fixed',()=>{
   const term='中文 /a + %s&redirect=elsewhere#fragment?';
@@ -88,7 +89,67 @@ test('bounded request even on hostile long strings',()=>{
   assert.ok(batch.length>0 && batch.length<175);
   assert.ok(Buffer.byteLength(JSON.stringify({op:'append',rows:batch}))<8*1024*1024);
 });
-test('manifest identity, least privileges, no native Edge mutations or external resources',()=>{
+test('native deletion opt-ins are independent, strict booleans, and off on upgrade',()=>{
+  const old={deviceName:'',backupDays:0,exclude:''};
+  const first=normalizeSettings({enabled:true},old);
+  assert.equal(first.syncDeleteBookmarks,false);
+  assert.equal(first.syncDeleteHistory,false);
+  const on=normalizeSettings({enabled:true,syncDeleteHistory:true},first);
+  const paused=normalizeSettings({enabled:false},on);
+  assert.equal(paused.syncDeleteHistory,true);
+  assert.equal(paused.syncDeleteBookmarks,false);
+  for (const field of ['syncDeleteHistory','syncDeleteBookmarks']) {
+    assert.throws(()=>normalizeSettings({enabled:true,[field]:'false'},on));
+    assert.throws(()=>normalizeSettings({enabled:true,[field]:1},on));
+  }
+});
+
+test('stale opt-ins, URL collisions, visit ID mismatch and foreign records cannot delete native visits',async()=>{
+  const id='a'.repeat(64), row={id,time:1700000000000,profile:'local',visitId:'21',url:'https://record.example.test/'};
+  const input={ids:[id],bookmarks:[],syncDeleteHistory:true};
+  const options={profile:'local',syncDeleteHistory:true};
+  const retired=[], calls=[];
+  const db={getRows:async()=>[row],deleteVisits:async ids=>{retired.push(...ids);return ids.length;}};
+  let visits=[{visitId:'21',visitTime:row.time+0.1}];
+  let matches=[{url:row.url},{url:'https://other.example.test/'}];
+  const api={history:{getVisits:async()=>visits,search:async()=>matches,
+    deleteRange:async range=>{calls.push(range);}}};
+  await assert.rejects(deleteItems(input,{},api,db),/设置/);
+  await assert.rejects(deleteItems({...input,ids:['bad']},options,api,db),/标识/);
+  assert.equal((await deleteItems(input,options,api,db)).ambiguous,1);
+  matches=[{url:row.url}];
+  visits.push({visitId:'22',visitTime:row.time+0.6});
+  assert.equal((await deleteItems(input,options,api,db)).ambiguous,1);
+  visits.shift();
+  assert.equal((await deleteItems(input,options,api,db)).ambiguous,1);
+  assert.deepEqual(calls,[]);
+  assert.deepEqual(retired,[]);
+  visits=[{visitId:'21',visitTime:row.time+0.1}];
+  assert.equal((await deleteItems(input,{...options,profile:'foreign'},api,db)).archiveOnly,1);
+  assert.deepEqual(calls,[]);
+  assert.deepEqual(retired,[id]);
+  // Even a resolved API request must be checked. The mock leaves the visit in place.
+  assert.equal((await deleteItems(input,options,api,db)).failed,1);
+  assert.deepEqual(calls,[{startTime:row.time,endTime:row.time+1}]);
+  assert.deepEqual(retired,[id]);
+});
+
+test('bookmark deletion rejects folders and moved, edited or managed entries',async()=>{
+  const saved={id:'bookmark:7',url:'https://saved.example.test/',title:'saved',time:123,parentId:'1'};
+  const request={ids:[],bookmarks:[saved]};
+  const options={syncDeleteBookmarks:true};
+  const removed=[];
+  let current;
+  const api={bookmarks:{get:async()=>[current],remove:async id=>removed.push(id)}};
+  await assert.rejects(deleteItems(request,{},api),/设置/);
+  for(const change of [{url:undefined},{id:'8'},{parentId:'3'},{title:'edited'},{unmodifiable:'managed'}]){
+    current={...saved,id:'7',dateAdded:saved.time,...change};
+    assert.equal((await deleteItems(request,options,api)).failed,1);
+  }
+  assert.deepEqual(removed,[]);
+});
+
+test('manifest identity, least privileges and isolated opt-in Edge mutations',()=>{
   const dir=new URL('../extension/',import.meta.url);
   const m=JSON.parse(readFileSync(new URL('manifest.json',dir)));
   const id=createHash('sha256').update(Buffer.from(m.key,'base64')).digest('hex').slice(0,32)
@@ -109,6 +170,10 @@ test('manifest identity, least privileges, no native Edge mutations or external 
   assert.deepEqual(m.omnibox,{keyword:'h'});
   const src=readdirSync(dir).filter(f=>/\.js$/.test(f)).map(f=>readFileSync(new URL(f,dir),'utf8')).join('\n');
   assert.doesNotMatch(src,/\btabs\.(?:onCreated|onUpdated|remove)\b/);
+  assert.doesNotMatch(src,/\bhistory\.(deleteUrl|deleteAll|addUrl)|\bbookmarks\.(removeTree|create|update|move)\b/);
+  for (const file of readdirSync(dir).filter(f=>f.endsWith('.js') && f!=='native-delete.js')) {
+    assert.doesNotMatch(readFileSync(new URL(file,dir),'utf8'),/\bhistory\.deleteRange\b|\bbookmarks\.remove\b/);
+  }
   // Only an explicit selection in the omnibox may navigate the current tab.
   for (const file of readdirSync(dir).filter(f=>f.endsWith('.js') && f!=='omnibox.js')) {
     assert.doesNotMatch(readFileSync(new URL(file,dir),'utf8'),/\btabs\.update\b/);
