@@ -4,7 +4,8 @@ import {readFileSync, readdirSync} from 'node:fs';
 import {createHash} from 'node:crypto';
 import {normalizeSettings, allowUrl, selectBatch, newScan, splitWindow, record} from '../extension/records.js';
 import {searchUrl} from '../extension/web-search.js';
-import {deleteItems} from '../extension/native-delete.js';
+import {deleteItems,pruneBatch} from '../extension/native-delete.js';
+import {visitKey} from '../extension/archive-db.js';
 
 test('web search encodes just the submitted text and keeps the HTTPS provider fixed',()=>{
   const term='中文 /a + %s&redirect=elsewhere#fragment?';
@@ -94,14 +95,44 @@ test('native deletion opt-ins are independent, strict booleans, and off on upgra
   const first=normalizeSettings({enabled:true},old);
   assert.equal(first.syncDeleteBookmarks,false);
   assert.equal(first.syncDeleteHistory,false);
+  assert.equal(first.syncMergeHistory,false);
+  assert.equal(first.syncRepeatHistory,false);
+  assert.equal(first.repeatSyncSince,0);
+  const repeat=normalizeSettings({enabled:true,syncRepeatHistory:true},first);
+  assert.ok(repeat.repeatSyncSince>0);
+  assert.equal(normalizeSettings({enabled:false},repeat).repeatSyncSince,repeat.repeatSyncSince);
+  assert.equal(normalizeSettings({enabled:true,syncRepeatHistory:false},repeat).repeatSyncSince,0);
   const on=normalizeSettings({enabled:true,syncDeleteHistory:true},first);
   const paused=normalizeSettings({enabled:false},on);
   assert.equal(paused.syncDeleteHistory,true);
   assert.equal(paused.syncDeleteBookmarks,false);
-  for (const field of ['syncDeleteHistory','syncDeleteBookmarks']) {
+  for (const field of ['syncDeleteHistory','syncDeleteBookmarks','syncMergeHistory','syncRepeatHistory']) {
     assert.throws(()=>normalizeSettings({enabled:true,[field]:'false'},on));
     assert.throws(()=>normalizeSettings({enabled:true,[field]:1},on));
   }
+});
+test('merge and interval cleanup require independent opt-ins, a verified ID and a newer visit',async()=>{
+  const url='https://sample.example.test/one',time=1700000000000;
+  const item={profile:'test',id:await visitKey(time,url),visitId:'25',time,seq:1};
+  const calls=[],results=[];
+  let visits=[{visitId:'25',visitTime:time+0.2}];
+  const api={history:{search:async()=>[{url}],getVisits:async()=>visits,
+    deleteRange:async range=>{calls.push(range);visits=visits.slice(1);}}};
+  const db={pendingPrune:async()=>[item],finishPrune:async(kind,rows,outcomes)=>results.push([kind,...outcomes])};
+  const run=patch=>pruneBatch({profile:'test',enabled:true,syncDeleteHistory:true,...patch},api,db);
+  assert.equal(await run({}),false);
+  assert.equal(await run({syncRepeatHistory:true,repeatSeconds:0}),false);
+  assert.equal(await run({syncRepeatHistory:true,repeatSeconds:60,enabled:false}),false);
+  await run({syncMergeHistory:true});
+  visits.push({visitId:'26',visitTime:time+2000});
+  await run({syncRepeatHistory:true,repeatSeconds:60,repeatSyncSince:time+1});
+  item.id=await visitKey(time,url+'/different');
+  await run({syncMergeHistory:true});
+  assert.deepEqual(calls,[]);
+  item.id=await visitKey(time,url);
+  await run({syncRepeatHistory:true,repeatSeconds:60,repeatSyncSince:time});
+  assert.deepEqual(calls,[{startTime:time,endTime:time+1}]);
+  assert.deepEqual(results,[['merge','ambiguous'],['repeat','archiveOnly'],['merge','ambiguous'],['repeat','edgeVisits']]);
 });
 
 test('stale opt-ins, URL collisions, visit ID mismatch and foreign records cannot delete native visits',async()=>{

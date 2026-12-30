@@ -3,17 +3,22 @@ import * as archive from './archive-db.js';
 // The history API has no delete-by-visit-ID operation. A URL-wide deletion
 // would also erase unselected visits. Use the smallest archived time bucket
 // only after confirming its URL, visit identity and lack of other candidates.
-async function removeVisit(api, row, profile) {
+async function removeVisit(api, row, profile, prune = false) {
   if (!profile || row.profile !== profile) return 'archiveOnly';
-  const {url, time} = row;
+  const {time} = row;
   if (!Number.isSafeInteger(time) || time <= 0 || time >= Date.now()) return 'ambiguous';
-  const matching = visits => visits.filter(v => Math.trunc(v.visitTime) === time);
-  const visits = matching(await api.history.getVisits({url}));
-  if (!visits.length) return 'archiveOnly';
-  if (visits.length !== 1 || !row.visitId || visits[0].visitId !== row.visitId) return 'ambiguous';
   const range = {startTime:time, endTime:time + 1};
   const urls = await api.history.search({text:'', ...range, maxResults:2});
+  if (urls.length > 1) return 'ambiguous';
+  const url = prune ? urls[0]?.url : row.url;
+  if (!url || (prune && await archive.visitKey(time,url) !== row.id)) return 'ambiguous';
+  const matching = visits => visits.filter(v => Math.trunc(v.visitTime) === time);
+  const all = await api.history.getVisits({url});
+  const visits = matching(all);
+  if (!visits.length) return 'archiveOnly';
+  if (visits.length !== 1 || !row.visitId || visits[0].visitId !== row.visitId) return 'ambiguous';
   if (urls.length !== 1 || urls[0].url !== url) return 'ambiguous';
+  if (prune && !all.some(v => Math.trunc(v.visitTime) > time)) return 'ambiguous';
   await api.history.deleteRange(range);
   if (matching(await api.history.getVisits({url})).length) return 'failed';
   return 'edgeVisits';
@@ -30,9 +35,26 @@ async function removeBookmark(api, expected) {
   return true;
 }
 
-// Only explicit menu/bulk actions reach this command. The archive merge and
-// repeat-visit policy never call native APIs. Check the persisted opt-ins again
-// here, so a stale menu cannot turn a local-only action into a native deletion.
+// Background cleanup is independent of manual deletion. Only consume committed
+// work for the corresponding opt-in, rechecking every visit before removal.
+export async function pruneBatch(settings, api = chrome, db = archive) {
+  for (const [kind,enabled] of [['merge',settings.syncMergeHistory],
+      ['repeat',settings.enabled && settings.syncRepeatHistory && settings.repeatSeconds > 0]]) {
+    if (enabled !== true) continue;
+    const rows = await db.pendingPrune(kind);
+    if (!rows.length) continue;
+    const outcomes = await Promise.all(rows.map(row => {
+      if (kind === 'repeat' && row.time < settings.repeatSyncSince) return 'archiveOnly';
+      return removeVisit(api,row,settings.profile,true).catch(()=>'failed');
+    }));
+    await db.finishPrune(kind,rows,outcomes);
+    return true;
+  }
+  return false;
+}
+
+// Only explicit menu/bulk actions reach this command. Check the persisted
+// opt-ins again so stale UI cannot turn a local-only action into a native deletion.
 export async function deleteItems(input, settings, api = chrome, db = archive) {
   const {ids, bookmarks} = input;
   if (!Array.isArray(ids) || !Array.isArray(bookmarks) ||

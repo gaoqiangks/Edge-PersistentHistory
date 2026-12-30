@@ -5,7 +5,7 @@ export const newProfile = () => hex(crypto.getRandomValues(new Uint8Array(16)));
 export function normalizeSettings(input, old) {
   if (typeof input.enabled !== 'boolean') throw new Error('请选择是否启用归档。');
   const deletion = {};
-  for (const key of ['syncDeleteBookmarks','syncDeleteHistory']) {
+  for (const key of ['syncDeleteBookmarks','syncDeleteHistory','syncMergeHistory','syncRepeatHistory']) {
     if (Object.hasOwn(input,key) && typeof input[key] !== 'boolean') throw new Error('同步删除选项无效。');
     deletion[key] = input[key] ?? (old[key] === true);
   }
@@ -20,6 +20,8 @@ export function normalizeSettings(input, old) {
   }
   // Enabling this preference must not merge historical visits on a rescan.
   const repeatSince = repeatSeconds === old.repeatSeconds ? old.repeatSince : Date.now();
+  const previousStart = old.syncRepeatHistory === true && old.repeatSyncSince;
+  const repeatSyncSince = deletion.syncRepeatHistory ? previousStart || Date.now() : 0;
   const domains = String(input.exclude ?? old.exclude).split(/\r?\n/).map(s => s.trim()).filter(Boolean);
   if (domains.length > 100) throw new Error('排除列表最多支持 100 个域名。');
   const normalized = domains.map(domain => {
@@ -36,7 +38,7 @@ export function normalizeSettings(input, old) {
   });
   return {
     ...old, ...deletion, configured: true, enabled: input.enabled, deviceName, backupDays,
-    repeatSeconds, repeatSince: repeatSeconds ? repeatSince : 0,
+    repeatSeconds, repeatSince: repeatSeconds ? repeatSince : 0, repeatSyncSince,
     exclude: [...new Set(normalized)].join('\n'), profile: old.profile || newProfile()
   };
 }

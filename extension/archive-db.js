@@ -60,6 +60,11 @@ export async function stats() {
   return summary;
 }
 
+export async function visitKey(time, url) {
+  const bytes = new TextEncoder().encode(time + '\n' + url);
+  return hex(new Uint8Array(await crypto.subtle.digest('SHA-256', bytes)));
+}
+
 async function normalize(row) {
   const time = Math.trunc(row.time);
   if (!Number.isSafeInteger(time) || time <= 0 || time > 8640000000000000 ||
@@ -72,14 +77,13 @@ async function normalize(row) {
   const text = (key, n) => String(row[key] ?? '').replaceAll('\0','').slice(0,n).toWellFormed();
   // Different devices, exports and older versions can use different visit IDs.
   // Use the complete URL and the exact millisecond as the cross-source key.
-  const bytes = new TextEncoder().encode(time + '\n' + url);
-  const id = hex(new Uint8Array(await crypto.subtle.digest('SHA-256', bytes)));
+  const id = await visitKey(time,url);
   return {id, time, reverseTime:-time, url, domain, title:text('title',16384),
     device:text('device',128).trim() || '本机', profile:text('profile',128),
     visitId:text('visitId',128), isLocal:row.isLocal !== false, transition:text('transition',128)};
 }
 
-export async function append(rows, {sequences, repeatSeconds = 0, repeatSince = 0} = {}) {
+export async function append(rows, {sequences, repeatSeconds = 0, repeatSince = 0, repeatSync} = {}) {
   if (!rows.length) return 0;
   const batch = await Promise.all(rows.map(normalize));
   const numbers = [];
@@ -116,7 +120,13 @@ export async function append(rows, {sequences, repeatSeconds = 0, repeatSince = 
         return;
       }
       const previousRevision = state.revision - n;
-      appendTimed(visits, timed, repeatSeconds * 1000, state.deviceCounts, previousRevision, (removed, discarded) => {
+      const retire = row => {
+        retireVisit(visits,row,state.deviceCounts);
+        if (repeatSync && row.time >= repeatSync.since && eligible(row,repeatSync.profile)) {
+          queuePrune(meta,state,'repeat',row);
+        }
+      };
+      appendTimed(visits, timed, repeatSeconds * 1000, retire, previousRevision, (removed, discarded) => {
         n -= discarded;
         if (removed) finishDeletion(visits, meta, state, removed);
         else meta.put(state, 'stats');
@@ -132,7 +142,7 @@ export async function append(rows, {sequences, repeatSeconds = 0, repeatSince = 
 // Group endpoints are more than one interval apart, so at most the nearest
 // earlier and later groups can touch this visit. Update the index before the
 // next lookup so that rows in the same transaction also see one another.
-function appendTimed(visits, rows, interval, counts, previousRevision, done) {
+function appendTimed(visits, rows, interval, retire, previousRevision, done) {
   const index = visits.index('repeat');
   let removed = 0, discarded = 0;
   function insert(i) {
@@ -147,7 +157,7 @@ function appendTimed(visits, rows, interval, counts, previousRevision, done) {
         start = Math.min(start, other.repeatStart);
         const older = other.time > latest.time ? latest : other;
         if (other.time > latest.time) latest = other;
-        retireVisit(visits, older, counts);
+        retire(older);
         if (older.seq > previousRevision) discarded++;
         removed++;
       }
@@ -227,21 +237,61 @@ export async function deleteVisits(ids) {
   });
 }
 
+// Store a minimal, local-only intent in the same transaction as the tombstone.
+// A worker restart may repeat an identity check but cannot target a newer visit.
+function eligible(row,profile) {
+  return !!profile && row.profile === profile && !!row.visitId;
+}
+function queuePrune(meta,state,kind,row) {
+  const {seq,id,time,visitId,profile} = row;
+  meta.put({seq,id,time,visitId,profile},['prune',kind,seq]);
+  state.prune ??= {};
+  if (!state.prune[kind]?.pending) state.prune[kind] = {pending:0,removed:0,skipped:0,failed:0};
+  state.prune[kind].pending++;
+}
+const pruneRange = kind => IDBKeyRange.bound(['prune',kind,0],['prune',kind,[]]);
+export const pendingPrune = kind => transaction('meta','readonly',tx => {
+  const request = tx.objectStore('meta').getAll(pruneRange(kind),16);
+  return () => request.result;
+});
+export const finishPrune = (kind,batch,outcomes) => transaction('meta','readwrite',tx => {
+  const meta = tx.objectStore('meta'), summary = meta.get('stats');
+  summary.onsuccess = () => {
+    const state = summary.result, progress = state?.prune?.[kind];
+    if (!batch) {
+      meta.delete(pruneRange(kind));
+      if (!progress) return;
+      delete state.prune[kind];
+    } else {
+      if (!progress) return;
+      for (const [i,row] of batch.entries()) {
+        meta.delete(['prune',kind,row.seq]);
+        progress.pending--;
+        if (outcomes[i] === 'edgeVisits') progress.removed++;
+        else if (outcomes[i] === 'failed') progress.failed++;
+        else progress.skipped++;
+      }
+    }
+    meta.put(state,'stats');
+  };
+});
+
 // Never hold a transaction open while the user decides, or send a large
 // list of private URLs to the preferences page.
-export const previewHistoryMerge = () => scanHistoryMerge(null);
+export const previewHistoryMerge = profile => scanHistoryMerge(null,profile);
 
-export async function mergeHistory(preview) {
+export async function mergeHistory(preview,profile) {
   if (!preview || !Number.isSafeInteger(preview.removed) || preview.removed <= 0 ||
       preview.total - preview.removed !== preview.remaining) {
     throw new Error('请先预览需要合并的历史记录。');
   }
-  const result = await scanHistoryMerge(preview);
+  if (preview.syncMergeHistory !== !!profile) throw new Error('同步删除设置已变化，请重新预览。');
+  const result = await scanHistoryMerge(preview,profile);
   if (!result) throw new Error('预览后历史记录已变化，请重新预览再合并。');
   return result.removed;
 }
 
-function scanHistoryMerge(preview) {
+function scanHistoryMerge(preview,profile) {
   return transaction(['meta','visits'], preview ? 'readwrite' : 'readonly', tx => {
     const meta = tx.objectStore('meta'), visits = tx.objectStore('visits');
     const summary = meta.get('stats'), date = visits.index('date');
@@ -254,7 +304,7 @@ function scanHistoryMerge(preview) {
 
       // Ascending [-time, id] is newest first, even for out-of-order imports.
       const seen = new Set(), counts = new Map();
-      let removed = 0;
+      let removed = 0, candidates = 0;
       function next(range) {
         const req = date.getAll(range, 1000);
         req.onsuccess = () => {
@@ -262,6 +312,10 @@ function scanHistoryMerge(preview) {
           for (const row of rows) {
             if (seen.has(row.url)) {
               removed++;
+              if (eligible(row,profile)) {
+                candidates++;
+                if (preview) queuePrune(meta,state,'merge',row);
+              }
               if (preview) retireVisit(visits, row);
             } else {
               seen.add(row.url);
@@ -272,11 +326,13 @@ function scanHistoryMerge(preview) {
             const last = rows.at(-1);
             return next(IDBKeyRange.lowerBound([last.reverseTime,last.id],true));
           }
-          if (seen.size + removed !== total || (preview && removed !== preview.removed)) {
+          if (seen.size + removed !== total ||
+              (preview && (removed !== preview.removed || candidates !== preview.candidates))) {
             tx.abort();
             return;
           }
-          result = {total, remaining:seen.size, removed, revision, deletionVersion};
+          result = {total, remaining:seen.size, removed, revision, deletionVersion,
+            syncMergeHistory:!!profile, candidates};
           if (preview && removed) {
             state.deviceCounts = counts;
             saveDeletion(meta, state, removed);

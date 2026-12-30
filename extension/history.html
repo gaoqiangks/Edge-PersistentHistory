@@ -299,7 +299,7 @@
     <div class="dialog-body">
       <p id="mergeHistorySummary" role="status"></p>
       <p class="hint" id="mergeHistoryNote">按完整网址合并本机全部归档，包含其他设备导入的历史，不受当前筛选条件和重复访问间隔限制。每个网址仅保留最近一次访问。</p>
-      <p class="hint">不会修改 Edge 原始历史、书签、归档目录或已有备份。</p>
+      <p class="hint" id="mergeEdgeNote">不会修改 Edge 原始历史、书签、归档目录或已有备份。</p>
       <p class="hint danger" id="mergeHistoryWarning" hidden>移除的旧访问无法撤销，也不会自动补录。需要保留明细时，请先备份。</p>
     </div>
     <footer>
@@ -382,7 +382,12 @@
           <label class="web-toggle"><input id="syncDeleteBookmarks" type="checkbox" aria-describedby="deleteBookmarksHint">删除书签时，同时从 Edge 收藏夹删除</label>
           <p class="hint" id="deleteBookmarksHint">关闭时书签只读。开启后只删除选中的书签，其他文件夹里的同网址书签不受影响。</p>
           <label class="web-toggle"><input id="syncDeleteHistory" type="checkbox" aria-describedby="deleteHistoryHint">删除历史时，同时从 Edge 历史记录删除</label>
-          <p class="hint" id="deleteHistoryHint">关闭时只删除本机归档。开启后仅同步删除能核实的单次访问。合并历史和重复访问间隔不影响 Edge。</p>
+          <p class="hint" id="deleteHistoryHint">仅影响手动删除。关闭时只删除归档，开启后同步删除能核实的单次访问。</p>
+          <label class="web-toggle"><input id="syncMergeHistory" type="checkbox" aria-describedby="mergeSyncHint">合并历史时，同步删除 Edge 中的旧访问</label>
+          <p class="hint" id="mergeSyncHint">预览并确认合并后执行，保留每个网址在 Edge 中的最新访问。</p>
+          <label class="web-toggle"><input id="syncRepeatHistory" type="checkbox" aria-describedby="repeatSyncHint">间隔去重时，自动同步删除 Edge 中的旧访问</label>
+          <p class="hint" id="repeatSyncHint">仅在重复访问间隔大于 0 秒时生效。开启后自动处理新访问，不再逐次确认，保留最近一次。</p>
+          <p class="hint" id="pruneProgress" role="status" hidden></p>
           <p class="hint" id="deleteSyncHint">点击“保存设置”后生效。单条菜单删除立即执行，批量删除需要确认。若 Edge 开启同步，更改可能传到其他设备。</p>
         </section>
         <label for="newTabFocus">新标签页焦点</label>

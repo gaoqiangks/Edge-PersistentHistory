@@ -151,6 +151,18 @@ function paintStatus(s) {
   }
   $('prefsState').textContent = stateTitle(s);
   $('prefsStats').textContent = (s.connected ? '本机索引 ' + countText(s.count) + '，' : '') + '待写入 ' + countText(s.pending);
+  const progress = [];
+  for (const [kind,label] of [['merge','合并历史'],['repeat','间隔去重']]) {
+    const batch = s.prune?.[kind];
+    if (!batch) continue;
+    let message = label + ' · 已从 Edge 删除 ' + countText(batch.removed);
+    if (batch.pending) message += '，待核对 ' + countText(batch.pending);
+    if (batch.skipped) message += '，跳过 ' + countText(batch.skipped);
+    if (batch.failed) message += '，失败 ' + countText(batch.failed);
+    progress.push(message);
+  }
+  $('pruneProgress').hidden = !progress.length;
+  $('pruneProgress').textContent = progress.join('\n');
   $('prefsLast').textContent = '最近写入　' + (s.connected ? timestamp(s.lastWrite) : '未知');
   $('prefsScan').textContent = s.scanning ? '已检查 ' + number(s.progress) + ' 个网址' : '上次补录　' + timestamp(s.lastScan);
   $('toggle').replaceChildren(icon(s.enabled ? 'pause' : 'play'), s.enabled ? '暂停归档' : '恢复归档');
@@ -160,7 +172,8 @@ function paintStatus(s) {
 function schedulePoll() {
   clearTimeout(poll);
   if (status && !document.hidden) {
-    poll = setTimeout(() => refresh(), !status.configured || status.scanning || status.pending || status.mirroring ? 1500 : 15000);
+    const pruning = status.prune?.merge?.pending || status.prune?.repeat?.pending;
+    poll = setTimeout(() => refresh(), !status.configured || status.scanning || status.pending || status.mirroring || pruning ? 1500 : 15000);
   }
 }
 async function refresh(force = false) {
@@ -218,9 +231,10 @@ document.addEventListener('visibilitychange', () => {
   if (document.hidden) clearTimeout(poll);
   else refresh();
 });
+const deletionOptions = ['syncDeleteBookmarks','syncDeleteHistory','syncMergeHistory','syncRepeatHistory'];
 if (localClient) chrome.storage.onChanged.addListener((changes, area) => {
   if (area === 'local' && !document.hidden && (changes.waiting || changes.folderSnoozeUntil ||
-      changes.syncDeleteBookmarks || changes.syncDeleteHistory)) refresh();
+      deletionOptions.some(key => changes[key]))) refresh();
 });
 
 // Preferences and backup actions
@@ -238,7 +252,7 @@ $('deviceName').oninput = previewProfileDirectory;
 function showPreferences() {
   closeNav();
   $('deleteSettings').hidden = !localClient;
-  for (const key of ['syncDeleteBookmarks','syncDeleteHistory']) {
+  for (const key of deletionOptions) {
     $(key).defaultChecked = $(key).checked = status[key] === true;
   }
   $('shortcutStatus').textContent = '';
@@ -265,7 +279,7 @@ $('preferencesForm').onsubmit = event => {
   act($('save'), async () => {
     // Do not overwrite another tab's choices while saving unrelated settings.
     const deletion = {};
-    for (const key of ['syncDeleteBookmarks','syncDeleteHistory']) {
+    for (const key of deletionOptions) {
       if ($(key).checked !== $(key).defaultChecked) deletion[key] = $(key).checked;
     }
     await send('configure', {
@@ -1444,9 +1458,13 @@ function mergeError(error) {
 }
 async function previewMerge() {
   if (!localClient) return;
+  if ($('syncMergeHistory').checked !== $('syncMergeHistory').defaultChecked) {
+    return notify('请先保存合并历史的同步设置，再重新打开归档设置预览。',true);
+  }
   const request = ++previewRequest;
   mergePreview = null;
   mergeSummary.textContent = '正在统计本机归档中的重复访问…';
+  $('mergeEdgeNote').textContent = '';
   mergeConfirm.hidden = $('retryMergeHistory').hidden = $('mergeHistoryWarning').hidden = true;
   mergeCancel.textContent = '取消';
   if (!mergeDialog.open) mergeDialog.showModal();
@@ -1459,6 +1477,12 @@ async function previewMerge() {
       return;
     }
     mergePreview = preview;
+    const note = $('mergeEdgeNote');
+    note.classList.toggle('danger',preview.syncMergeHistory);
+    note.textContent = preview.syncMergeHistory
+      ? '已开启同步删除。确认后还会核对 ' + countText(preview.candidates) +
+        '本机旧访问，匹配成功才从 Edge 删除。保留每个网址在 Edge 中的最新访问。Edge 同步可能影响其他设备。'
+      : '不会修改 Edge 原始历史、书签、归档目录或已有备份。';
     mergeSummary.textContent = '共 ' + countText(preview.total) + '，合并后保留 ' +
       countText(preview.remaining) + '，将移除 ' + countText(preview.removed) + '较早的访问记录。';
     mergeConfirm.hidden = $('mergeHistoryWarning').hidden = false;
@@ -1478,7 +1502,8 @@ mergeConfirm.onclick = () => act(mergeConfirm, async () => {
     const {removed} = await send('mergeHistory', {preview:mergePreview});
     mergeDialog.close();
     await refreshAfterDeletion(removed);
-    notify('已合并历史，移除 ' + countText(removed) + '较早的访问记录。');
+    notify('已合并历史，移除 ' + countText(removed) + '较早的访问记录。' +
+      (mergePreview.syncMergeHistory && mergePreview.candidates ? '可在归档设置中查看 Edge 同步进度。' : ''));
   } catch (error) {
     mergeError(error);
   } finally {

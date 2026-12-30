@@ -113,4 +113,94 @@ try {
   assert.equal(await page.isChecked('#syncDeleteBookmarks'),false);
   assert.equal(await page.isChecked('#syncDeleteHistory'),false);
   console.log('PASS mixed deletion cancellation and confirmation leave unrelated Edge entries untouched');
+
+  const archived=url=>page.evaluate(async url=>
+    (await (await import('./archive-db.js')).readChunk()).filter(r=>r.url===url).map(r=>r.time),url);
+  async function waitTimes(read,url,expected) {
+    const until=Date.now()+20000;
+    let actual;
+    do {
+      actual=await read(url);
+      if (actual.length===expected.length && actual.every((time,i)=>time===expected[i])) return;
+      await pause(100);
+    } while (Date.now()<until);
+    assert.deepEqual(actual,expected,'Unexpected visits for '+url);
+  }
+  async function twice(url) {
+    for (let i=0;i<2;i++) {
+      const tab=await ctx.newPage();
+      await tab.goto(url);
+      await tab.close();
+      if (!i) await pause(100);
+    }
+    const times=await visits(url);
+    assert.equal(times.length,2);
+    assert.ok(times[0]>times[1] && times[0]-times[1]<60000);
+    return times;
+  }
+  async function saveAndReopen() {
+    await page.click('#save');
+    await page.waitForSelector('#preferences',{state:'hidden'});
+    await page.reload();
+    await page.click('#settings');
+    assert.equal(await page.isChecked('#syncDeleteBookmarks'),false);
+    assert.equal(await page.isChecked('#syncDeleteHistory'),false);
+  }
+  const manual=origin+'/merge', timed=origin+'/repeat';
+  assert.equal(await page.isChecked('#syncMergeHistory'),false);
+  assert.equal(await page.isChecked('#syncRepeatHistory'),false);
+  await page.check('#syncMergeHistory');
+  await saveAndReopen();
+  assert.ok(await page.isChecked('#syncMergeHistory'));
+  assert.equal(await page.isChecked('#syncRepeatHistory'),false);
+  const manualTimes=await twice(manual);
+  await waitTimes(archived,manual,manualTimes);
+  await page.click('#mergeHistory');
+  await page.waitForSelector('#confirmMergeHistory:visible');
+  assert.match(await page.innerText('#mergeEdgeNote'),/已开启同步删除.*Edge/);
+  await page.click('#cancelMergeHistory');
+  assert.deepEqual(await archived(manual),manualTimes);
+  assert.deepEqual(await visits(manual),manualTimes);
+  await page.click('#mergeHistory');
+  await page.waitForSelector('#confirmMergeHistory:visible');
+  await page.click('#confirmMergeHistory');
+  await page.waitForSelector('#mergeHistoryDialog',{state:'hidden'});
+  await waitTimes(visits,manual,[manualTimes[0]]);
+  assert.deepEqual(await archived(manual),[manualTimes[0]]);
+
+  if (!await page.isVisible('#preferences')) await page.click('#settings');
+  await page.uncheck('#syncMergeHistory');
+  await page.fill('#repeatSeconds','60');
+  await page.check('#syncRepeatHistory');
+  await saveAndReopen();
+  assert.equal(await page.isChecked('#syncMergeHistory'),false);
+  assert.ok(await page.isChecked('#syncRepeatHistory'));
+  assert.equal(await page.inputValue('#repeatSeconds'),'60');
+  await page.click('#preferences footer [data-close]');
+  const timedTimes=await twice(timed);
+  await waitTimes(visits,timed,[timedTimes[0]]);
+  assert.deepEqual(await archived(timed),[timedTimes[0]]);
+  assert.deepEqual(await visits(manual),[manualTimes[0]]);
+  assert.deepEqual(await visits(shared),[original[1]]);
+  assert.deepEqual(await visits(local),untouched);
+  console.log('PASS independent full merge and repeat-interval sync keep only the newest native visits');
+
+  // A queued operation must not contain a URL or title. Turning off a switch
+  // discards its outstanding entries before they can be processed later.
+  const pending=await page.evaluate(async origin=>{
+    const db=await import('./archive-db.js');
+    const cmd=data=>chrome.runtime.sendMessage(data);
+    await cmd({op:'configure',enabled:false});
+    const {profile}=await cmd({op:'status'});
+    const time=Date.now()-10, url=origin+'/paused';
+    await db.append([0,1].map(i=>({url,time:time+i,profile,visitId:String(i+1)})),
+      {repeatSeconds:60,repeatSince:time,repeatSync:{profile,since:time}});
+    const jobs=await db.pendingPrune('repeat');
+    const before=(await db.stats()).prune.repeat.pending;
+    await cmd({op:'configure',enabled:false,syncRepeatHistory:false});
+    const after=await db.pendingPrune('repeat');
+    return {before,queued:jobs.length,keptURL:jobs.some(j=>'url' in j || 'title' in j),after:after.length};
+  },origin);
+  assert.deepEqual(pending,{before:1,queued:1,keptURL:false,after:0});
+  console.log('PASS turning off cleanup cancels queued work without retaining page text');
 } finally { await ctx.close(); }

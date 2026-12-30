@@ -1,9 +1,9 @@
 import './toolbar.js';
 import {registerOmnibox} from './omnibox.js';
-import {deleteItems} from './native-delete.js';
+import {deleteItems, pruneBatch} from './native-delete.js';
 import {allowUrl, normalizeSettings, newScan, record, splitWindow, selectBatch} from './records.js';
 import * as queue from './queue.js';
-import {append, deleteVisits, previewHistoryMerge, mergeHistory, stats, getMeta, setMeta} from './archive-db.js';
+import {append, deleteVisits, previewHistoryMerge, mergeHistory, finishPrune, stats, getMeta, setMeta} from './archive-db.js';
 import {syncFolder} from './folder-sync.js';
 
 const page = chrome.runtime.getURL('history.html');
@@ -12,6 +12,7 @@ const ownOrigin = chrome.runtime.getURL('');
 const include = (url, settings) => allowUrl(url, settings.exclude) && !url.startsWith(ownOrigin);
 const defaults = {
   syncDeleteHistory:false, syncDeleteBookmarks:false,
+  syncMergeHistory:false, syncRepeatHistory:false, repeatSyncSince:0,
   repeatSeconds: 0, repeatSince: 0,
   configured: false, enabled: false, profile: '', deviceName: '', exclude: '', backupDays: 0,
   lastScan: 0, lastSync: 0, lastBackup: 0, backupFrom: 0, backupAttempt: 0, scan: null, syncDue: false,
@@ -241,7 +242,7 @@ function schedule(ms = 0) {
 
 async function step() {
   const s = await state();
-  if (!s.enabled) return null;
+  if (!s.enabled) return await pruneBatch(s) ? 10 : null;
   badge(s);
   const hasLive = await resolveLive(s);
   const pending = selectBatch(await queue.list('rows', 175));
@@ -249,13 +250,15 @@ async function step() {
     // Settings may have changed while a device was offline.
     const rows = pending.filter(r => include(r.url, s));
     if (rows.length) {
-      await append(rows, {repeatSeconds:s.repeatSeconds, repeatSince:s.repeatSince});
+      const repeatSync = s.syncRepeatHistory === true ? {profile:s.profile,since:s.repeatSyncSince} : null;
+      await append(rows, {repeatSeconds:s.repeatSeconds, repeatSince:s.repeatSince,repeatSync});
       if (s.activeRoot && !s.mirrorDue) await update({mirrorDue:true});
     }
     await queue.done('rows', pending.map(r => r.id));
     if (s.fault) await update({fault: ''});
     return 5;
   }
+  if (await pruneBatch(s)) return 10;
   if (s.scan) { await scanStep(s); return 5; }
   if (s.activeRoot && (s.syncDue || (s.mirrorDue && Date.now()-s.lastMirror >= 30000)) &&
       (!s.syncFault || Date.now()-s.mirrorAttempt >= 60000)) return syncFiles(s);
@@ -280,7 +283,11 @@ async function resume(startup) {
     await update(s);
   }
   await checkAlarm(s.enabled);
-  if (!s.enabled) { badge(s); return; }
+  if (!s.enabled) {
+    if (s.syncMergeHistory) schedule();
+    badge(s);
+    return;
+  }
   const due = startup || Date.now() - s.lastScan >= 30 * 60000;
   if (due && !s.scan) await update({scan: newScan(Math.max(0, s.lastScan - 5 * 60000))});
   if (s.activeRoot && (startup || Date.now() - s.lastSync >= 30 * 60000)) await update({syncDue:true});
@@ -297,6 +304,11 @@ async function configure(input) {
   }
   if (s.backupDays !== old.backupDays) s.backupFrom = Date.now();
   if (s.deviceName !== old.deviceName && s.activeRoot) s.syncDue = true;
+  // Disabling a switch also cancels any outstanding work of that kind.
+  if (s.syncMergeHistory !== old.syncMergeHistory) await finishPrune('merge');
+  if (s.syncRepeatHistory !== old.syncRepeatHistory || (s.repeatSeconds !== old.repeatSeconds && old.syncRepeatHistory)) {
+    await finishPrune('repeat');
+  }
   if (!s.enabled) s.scan = null;
   await update(s);
   await checkAlarm(s.enabled);
@@ -319,6 +331,7 @@ async function status() {
     warning: [...new Set(warnings.filter(Boolean))].join(' '),
     configured: s.configured, enabled: s.enabled, deviceName: s.deviceName,
     syncDeleteHistory:s.syncDeleteHistory === true, syncDeleteBookmarks:s.syncDeleteBookmarks === true,
+    syncMergeHistory:s.syncMergeHistory === true, syncRepeatHistory:s.syncRepeatHistory === true,
     exclude: s.exclude, backupDays: s.backupDays, lastBackup: s.lastBackup, repeatSeconds:s.repeatSeconds,
     scanning: s.enabled && Boolean(s.scan), progress: s.scan?.progress || 0,
     lastScan: s.lastScan, pending: live + rows
@@ -353,8 +366,16 @@ async function command(input) {
   switch (input.op) {
     case 'deleteItems': return exclusive(async () => ({ok:true, ...await deleteItems(input,await state())}));
     case 'deleteVisits': return exclusive(async () => ({ok:true, deleted:await deleteVisits(input.ids)}));
-    case 'previewHistoryMerge': return {ok:true, preview:await previewHistoryMerge()};
-    case 'mergeHistory': return exclusive(async () => ({ok:true, removed:await mergeHistory(input.preview)}));
+    case 'previewHistoryMerge': {
+      const s = await state();
+      return {ok:true, preview:await previewHistoryMerge(s.syncMergeHistory === true ? s.profile : null)};
+    }
+    case 'mergeHistory': return exclusive(async () => {
+      const s = await state();
+      const removed = await mergeHistory(input.preview,s.syncMergeHistory === true ? s.profile : null);
+      if (s.syncMergeHistory) schedule();
+      return {ok:true, removed};
+    });
     case 'snoozeFolder': return exclusive(async () => {
       const s = await state();
       if (s.activeRoot && s.waiting) await update({folderSnoozeUntil:Date.now()+day});
@@ -412,6 +433,7 @@ initialState.then(async s => {
     await exclusive(() => resume(true));
   } else if (s.enabled) {
     await checkAlarm(true);
-    if (s.scan || s.syncDue || s.mirrorDue || await queue.count('live') || await queue.count('rows')) schedule();
-  }
+    if (s.scan || s.syncDue || s.mirrorDue || s.syncMergeHistory || s.syncRepeatHistory ||
+        await queue.count('live') || await queue.count('rows')) schedule();
+  } else if (s.syncMergeHistory) schedule();
 }).catch(report);
