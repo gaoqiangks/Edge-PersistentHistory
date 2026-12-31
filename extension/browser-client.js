@@ -105,7 +105,12 @@ function channel() {
     if (bookmarks) sentBookmarks = bookmarks;
   });
 }
-const search = channel(), exportRows = channel(), sites = channel();
+const search = channel(), exportRows = channel(), sites = channel(), suggestions = channel();
+export async function suggest(input) {
+  if (input.scope === 'tabs' || input.scope === 'history') return suggestions(input);
+  if (!snapshot) await refreshBookmarks();
+  return suggestions(input,(await snapshot).rows);
+}
 export async function query(input) {
   if (input.op === 'top') return sites(input);
   const channel = input.limit === 200 ? exportRows : search;

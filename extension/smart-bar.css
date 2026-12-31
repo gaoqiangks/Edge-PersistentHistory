@@ -1,0 +1,94 @@
+/* Floating suggestions leave the complete history list in place. */
+.search-tools { position: relative }
+#search::selection { color: white; background: #265bc5 }
+.search-tools:has(#smartPanel:not([hidden])) .search-box {
+  border-color: var(--accent);
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 13%, transparent);
+}
+#smartPanel {
+  --suggest-link: #215aab;
+  position: absolute; top: calc(100% + 5px); left: 0; right: 0; z-index: 12;
+  max-height: min(var(--available, 60dvh), 640px); overflow: hidden;
+  display: flex; flex-direction: column;
+  background: var(--panel); color: var(--ink);
+  border: 1px solid var(--control-border); border-radius: 13px;
+  box-shadow: 0 12px 30px #071b3326, 0 3px 6px #071b330d;
+}
+:root[data-theme=dark] #smartPanel {
+  --suggest-link: #a3c8ff; box-shadow: 0 14px 36px #0007, 0 3px 7px #0002;
+}
+#suggestionList { min-height: 0; overflow-y: auto; overscroll-behavior: contain; padding: 5px }
+#suggestionList:empty { padding: 0 }
+.smart-item {
+  display: flex; align-items: center; gap: 12px; min-height: 46px; padding: 6px 9px 6px 13px;
+  border-radius: 8px; font-size: 14px; cursor: pointer; line-height: 1.45;
+}
+.smart-item:hover { background: var(--hover) }
+.smart-item[aria-selected=true] { background: var(--tint); box-shadow: inset 3px 0 var(--accent) }
+.smart-site { width: 20px; height: 20px; flex: none; display: grid; place-items: center; color: var(--muted) }
+.smart-site img, .smart-site .icon { width: 18px; height: 18px }
+.smart-site img { object-fit: contain }
+.smart-main { min-width: 0; display: flex; align-items: baseline; gap: 7px; flex: 1 }
+.smart-main span { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; unicode-bidi: isolate }
+.smart-title { min-width: 0; max-width: 65%; flex: 0 1 auto; font-weight: 500 }
+.smart-title:only-child { max-width: 100% }
+.smart-url { flex: 1 2 auto; min-width: 18%; color: var(--suggest-link); font-size: 13px }
+.smart-url::before { content: '–'; color: var(--quiet); margin-right: 7px }
+.smart-main b { color: var(--ink); font-weight: 750 }
+.smart-kind, .switch-tab { display: inline-flex; align-items: center; gap: 5px; white-space: nowrap; font-size: 12px; color: var(--muted) }
+.smart-kind .icon, .switch-tab .icon { width: 15px; height: 15px }
+.smart-item[data-kind=bookmark] .smart-kind { color: #85550b }
+:root[data-theme=dark] .smart-item[data-kind=bookmark] .smart-kind { color: #ffd184 }
+.switch-tab { padding: 5px 9px; color: var(--deep); background: var(--panel); border: 1px solid var(--control-border); border-radius: 7px }
+.switch-tab:hover { background: var(--soft); border-color: var(--accent) }
+.smart-item .dismiss-item { opacity: 0; width: 26px; height: 26px; flex-shrink: 0; color: var(--muted) }
+.smart-item .dismiss-item .icon { width: 16px; height: 16px }
+.smart-item:is(:hover,[aria-selected=true]) .dismiss-item { opacity: 1 }
+.smart-item .dismiss-item:hover { background: var(--panel); color: var(--ink) }
+.smart-item .smart-action { color: var(--deep); font-size: 12px }
+#smartFooter {
+  flex: none; background: var(--surface); border-top: 1px solid var(--line);
+  display: flex; align-items: center; gap: 3px; padding: 7px 11px; color: var(--muted); font-size: 13px;
+}
+#smartFooter > span { margin: 0 10px 0 6px }
+#smartFooter button { min-height: 32px; padding: 5px 10px; font-size: 13px; color: inherit }
+#smartFooter button[aria-pressed=true] { background: var(--tint); color: var(--deep); font-weight: 600 }
+#smartFooter .icon { width: 16px; height: 16px }
+#smartFooter #smartSettingsLink { margin-left: auto; padding-inline: 8px }
+#suggestionNote { padding: 13px 18px; color: var(--muted); font-size: 13px; line-height: 1.6 }
+#suggestionNote button { margin-left: 8px }
+#smartSettings { margin-top: 18px; padding-top: 17px; border-top: 1px solid var(--line) }
+#smartSettings .smart-master { display: flex; align-items: center; gap: 7px; font-size: 13px; color: var(--deep); cursor: pointer }
+#smartSettings .web-toggle { margin: 13px 0 0; cursor: pointer; font-weight: 500 }
+#smartSettings .web-toggle:has(:disabled) { color: var(--muted); cursor: default }
+#smartSettings input[type=checkbox] { flex-shrink: 0 }
+#smartSettings .web-toggle + p { margin: 3px 0 0 24px }
+#smartOptions > .line { margin-top: 12px }
+#suggestionLimit { width: 85px; height: 34px }
+#smartStatus { margin-top: 12px }
+@media (max-width: 660px) {
+  #smartPanel { top: 50px; border-radius: 10px }
+  #smartFooter { padding: 5px; gap: 1px }
+  #smartFooter > span, .smart-kind .icon { display: none }
+  #smartFooter button { padding-inline: 7px; font-size: 12px; gap: 4px }
+  .smart-main { flex-direction: column; gap: 1px; align-items: stretch }
+  .smart-main span { max-width: 100%; flex: none }
+  .smart-url { font-size: 12px }
+  .smart-url::before { display: none }
+  .smart-item { gap: 7px; padding: 7px 5px; font-size: 13px }
+  .smart-item .dismiss-item { width: 22px; opacity: 1 }
+  .switch-tab { padding: 4px 7px }
+  .switch-tab .icon { display: none }
+}
+@media (max-width: 430px) {
+  #smartFooter button[data-source] .icon { display: none }
+  #smartFooter button { padding-inline: 8px }
+  .smart-item .smart-kind { display: none }
+  .smart-item .smart-kind .icon { display: block }
+  .smart-item[data-kind=bookmark] .smart-kind { display: flex; font-size: 0; gap: 0 }
+  .switch-tab { font-size: 0; gap: 0 }
+  .switch-tab .icon { display: block }
+}
+@media (forced-colors: active) {
+  .smart-item[aria-selected=true], #smartFooter [aria-pressed=true] { outline: 2px solid Highlight }
+}

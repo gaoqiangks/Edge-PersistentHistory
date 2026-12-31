@@ -32,7 +32,9 @@ export function desktop(suite, useZip = true) {
   assert.equal(manifest.version,version);
   assert.deepEqual(manifest.chrome_url_overrides,{newtab:'newtab.html'});
   assert.equal(manifest.chrome_settings_overrides,undefined);
-  assert.equal(manifest.optional_permissions,undefined);
+  assert.deepEqual(manifest.optional_permissions,['tabs']);
+  assert.deepEqual(manifest.optional_host_permissions,['https://duckduckgo.com/*']);
+  assert.ok(manifest.permissions.includes('favicon'));
   assert.equal(manifest.host_permissions,undefined);
   assert.ok(manifest.permissions.includes('search'));
   assert.ok(!manifest.permissions.includes('tabs'));

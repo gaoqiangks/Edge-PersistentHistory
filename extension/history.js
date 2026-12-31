@@ -1,4 +1,5 @@
 import {bindWebSearch} from './web-search.js';
+import {bindSmartBar} from './smart-bar.js';
 import {bindResultShortcuts} from './result-shortcuts.js';
 
 // All text from the host, including synced titles and URLs, is untrusted.
@@ -269,6 +270,10 @@ $('preferBookmarks').onchange = () => act($('preferBookmarks'), async () => {
 });
 const shortcuts = bindResultShortcuts(() => webSearch?.paint());
 const webSearch = localClient ? bindWebSearch({notify,showPreferences,shortcuts}) : null;
+const smart = localClient ? bindSmartBar({
+  client:localClient, web:webSearch, shortcuts, filters, showPreferences, notify, icon,
+  applyText:()=>handleInput()
+}) : null;
 function previewProfileDirectory() {
   const hint = $('profilePath');
   hint.hidden = !status?.profile || !localClient;
@@ -279,6 +284,7 @@ function previewProfileDirectory() {
 }
 $('deviceName').oninput = previewProfileDirectory;
 function showPreferences() {
+  smart?.close();
   closeNav();
   $('deleteSettings').hidden = !localClient;
   for (const key of deletionOptions) {
@@ -715,7 +721,7 @@ function filters() {
   if (localClient) f.scope = scope;
   if (scope === 'bookmarks' && $('bookmarkFolder').value) f.folder = $('bookmarkFolder').value;
   if (clauses.length) f.clauses = clauses.slice();
-  const value = $('search').value.trimStart();
+  const value = (smart?.value() ?? $('search').value).trimStart();
   const q = mode === 'regex' ? value : value.trimEnd();
   if (q) Object.assign(f, {q, mode});
   if (preferBookmarks && f.scope === 'all' && (q || f.clauses)) f.preferBookmarks = true;
@@ -766,6 +772,7 @@ function showFilters() {
   $('keyHint').hidden = !!$('search').value;
 }
 function clearKeywords() {
+  smart?.close();
   clauses = [];
   $('search').value = '';
 }
@@ -871,7 +878,7 @@ async function loadSites() {
     if (version === sitesVersion) list.replaceChildren(el('p', '', e.message));
   }
 }
-function handleInput() {
+function handleInput(event) {
   // Preserve the caret and leave IME composition undisturbed.
   if (!composing) {
     const input = $('search');
@@ -889,6 +896,7 @@ function handleInput() {
   searchError();
   $('loading').hidden = $('more').hidden = true;
   $('keyHint').hidden = !!$('search').value;
+  smart?.changed(event,composing);
   if (!composing) queueSearch();
 }
 // Edge can deliver the final input with isComposing=true, then only
@@ -984,10 +992,17 @@ searchBox.addEventListener('blur', () => {
 searchBox.addEventListener('input', event => {
   // Also recover if composition ended without a final composition event.
   composing = event.isComposing === true;
-  handleInput();
+  handleInput(event);
 });
 searchBox.onkeydown = event => {
   if (composing || event.isComposing || event.keyCode === 229) return;
+  const decision = smart?.keydown(event);
+  if (decision === 'traverse') return;
+  if (decision) {
+    event.preventDefault();
+    event.stopPropagation();
+    return;
+  }
   if (event.key === 'Tab' && !event.ctrlKey && !event.metaKey && !event.altKey && !event.shiftKey) {
     if ((searchBox.value.trim() || clauses.length) && moveKeyboardResult('first')) event.preventDefault();
     return;
@@ -1013,10 +1028,10 @@ searchBox.onkeydown = event => {
   const newTab = event.ctrlKey || event.metaKey;
   if (pendingMove) return;
   if (activeLink && activeLink.isConnected && webSearch) {
-    return webSearch.openUrl(activeLink.href,newTab).catch(()=>notify('无法打开选中的网页。',true));
+    return smart.open(activeLink.href,newTab).catch(()=>notify('无法打开选中的网页。',true));
   }
   if (!webSearch?.enabled || !searchBox.value.trim()) return reload();
-  webSearch.run(newTab);
+  webSearch.run(newTab,false,searchBox.value,smart.open);
 };
 
 
@@ -1118,6 +1133,7 @@ function makeRow(r, date) {
   return row;
 }
 function appendRows(batch) {
+  smart?.addResults(query,batch);
   const fragment = document.createDocumentFragment();
   const ranked = rankedQuery();
   const now = new Date(), today = dayKey(now), yesterday = dayKey(midnight(now, -1));
@@ -1283,8 +1299,8 @@ new IntersectionObserver(entries => {
 function selectionState() {
   const any = selected.size > 0;
   const includesBookmark = any && [...selected].some(id => rows.get(id)?.kind === 'bookmark');
-  $('bulk').classList.toggle('has-selection', any);
-  $('selectedCount').textContent = any ? '已选 ' + countText(selected.size) : '全选已加载项';
+  $('bulk').hidden = !any;
+  $('selectedCount').textContent = any ? '已选 ' + countText(selected.size) : '';
   $('selectLoaded').disabled = !rows.size;
   $('selectLoaded').checked = !!rows.size && selected.size === rows.size;
   $('selectLoaded').indeterminate = !!selected.size && selected.size < rows.size;
@@ -1679,6 +1695,7 @@ async function takeOmniboxQuery() {
   const data = await chrome.storage.session.get(key);
   await chrome.storage.session.remove(key);
   if (typeof data[key] !== 'string') return;
+  smart.close();
   scope = 'all';
   mode = 'fuzzy';
   clauses = [];
@@ -1693,4 +1710,4 @@ function handoffFailed() {
   notify('未能读取地址栏中的搜索词，请在此页重新输入。',true);
 }
 window.addEventListener('hashchange',()=>takeOmniboxQuery().catch(handoffFailed));
-Promise.all([loadBookmarkPriority(),takeOmniboxQuery().catch(handoffFailed)]).then(()=>refresh());
+Promise.all([smart?.ready,loadBookmarkPriority(),takeOmniboxQuery().catch(handoffFailed)]).then(()=>refresh());

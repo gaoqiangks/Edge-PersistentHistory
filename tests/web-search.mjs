@@ -211,6 +211,9 @@ try {
   await page.waitForSelector('#results .record-title mark');
   assert.deepEqual(await calls(),[]);
   assert.deepEqual(requests,[]);
+  await page.waitForSelector('#smartPanel:visible');
+  await input.press('Escape');
+  assert.equal(await input.inputValue(),'财务','Esc dismisses the popup before clearing the query');
   await input.press('Escape');
   assert.equal(await input.inputValue(),'');
   await input.fill('本机');

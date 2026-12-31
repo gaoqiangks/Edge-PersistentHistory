@@ -36,6 +36,10 @@
 !/tests/records.test.mjs
 !/tests/search-ui.mjs
 !/tests/web-search.mjs
+!/tests/smart-bar.mjs
+!/tests/smart-rank.test.mjs
+!/tests/smart-tabs.test.mjs
+!/tests/smart-remote.test.mjs
 !/tests/address.test.mjs
 !/tests/omnibox.test.mjs
 !/tests/toolbar-theme.mjs

@@ -9,12 +9,15 @@
   <link rel="icon" href="icons/toolbar/black-32.png">
   <link rel="stylesheet" href="history.css">
   <link rel="stylesheet" href="appearance.css">
+  <link rel="stylesheet" href="smart-bar.css">
   <script type="module" src="appearance.js"></script>
   <script type="module" src="history.js"></script>
 </head>
 <body>
   <svg width="0" height="0" class="symbols" aria-hidden="true" xmlns="http://www.w3.org/2000/svg">
     <defs>
+      <symbol id="i-tabs" viewBox="0 0 24 24"><rect x="7" y="7" width="14" height="13" rx="2"/><path d="M17 7V5a2 2 0 0 0-2-2H5a2 2 0 0 0-2 2v9a2 2 0 0 0 2 2h2M7 11h14"/></symbol>
+      <symbol id="i-switch" viewBox="0 0 24 24"><path d="M4 7h16l-4-4M20 17H4l4 4"/></symbol>
       <symbol id="i-all" viewBox="0 0 24 24"><rect x="3" y="3" width="7" height="7" rx="1.6"/><rect x="14" y="3" width="7" height="7" rx="1.6"/><rect x="3" y="14" width="7" height="7" rx="1.6"/><rect x="14" y="14" width="7" height="7" rx="1.6"/></symbol>
       <symbol id="i-bookmark" viewBox="0 0 24 24"><path d="M5 5a2 2 0 0 1 2-2h10a2 2 0 0 1 2 2v16l-7-4.6L5 21Z"/></symbol>
       <symbol id="i-history" viewBox="0 0 24 24"><path d="M3 4v5h5M3.5 9a9 9 0 1 1 .5 7M12 7.5V12l3.2 2.2"/></symbol>
@@ -212,6 +215,18 @@
               <button data-mode="exact" aria-pressed="false">全词匹配</button>
               <button data-mode="regex" aria-pressed="false">正则表达式</button>
             </div>
+            <div id="smartPanel" hidden>
+              <div id="suggestionList" role="listbox" aria-label="智能建议"></div>
+              <div id="suggestionNote" role="status" hidden></div>
+              <div id="smartFooter" role="group" aria-label="筛选下拉建议">
+                <span>筛选建议</span>
+                <button type="button" data-source="all" aria-pressed="true"><svg class="icon"><use href="#i-all"/></svg>全部</button>
+                <button type="button" data-source="history" aria-pressed="false"><svg class="icon"><use href="#i-history"/></svg>历史</button>
+                <button type="button" data-source="bookmarks" aria-pressed="false"><svg class="icon"><use href="#i-bookmark"/></svg>书签</button>
+                <button type="button" data-source="tabs" aria-pressed="false"><svg class="icon"><use href="#i-tabs"/></svg>标签页</button>
+                <button type="button" id="smartSettingsLink" class="square" title="智能地址栏设置" aria-label="智能地址栏设置"><svg class="icon"><use href="#i-settings"/></svg></button>
+              </div>
+            </div>
           </div>
           <div class="search-guide">
             <div class="search-tips">
@@ -241,14 +256,6 @@
           <div class="notice" id="bookmarkWarning" role="alert" hidden>
             <span></span><button class="text-action" id="retryBookmarks">重试</button>
           </div>
-          <div id="bulk" role="group" aria-label="批量操作">
-            <input type="checkbox" id="selectLoaded" title="全选已加载的记录" aria-label="全选已加载的记录" disabled>
-            <label id="selectedCount" for="selectLoaded" aria-live="polite">全选已加载项</label>
-            <button class="text-action" id="openSelected" aria-label="打开选中" title="打开选中" disabled><svg class="icon" aria-hidden="true"><use href="#i-open"/></svg><span>打开选中</span></button>
-            <button class="text-action" id="saveSelected" aria-label="导出选中" title="导出选中" disabled><svg class="icon" aria-hidden="true"><use href="#i-export"/></svg><span>导出选中</span></button>
-            <button class="text-action danger" id="deleteSelected" aria-label="删除选中" title="删除选中" aria-haspopup="dialog" disabled hidden><svg class="icon" aria-hidden="true"><use href="#i-trash"/></svg><span>删除选中</span></button>
-            <button class="square" id="cancelSelection" aria-label="取消选择" title="取消选择" disabled><svg class="icon"><use href="#i-close"/></svg></button>
-          </div>
         </div>
         <section id="intro" aria-label="自动归档说明" hidden>
           <svg class="icon"><use href="#i-shield"/></svg>
@@ -274,6 +281,14 @@
           <span id="end" role="status" hidden></span>
           <button class="secondary" id="more" hidden>加载更多<svg class="icon"><use href="#i-down"/></svg></button>
         </div>
+      </div>
+      <div id="bulk" hidden role="group" aria-label="批量操作">
+        <input type="checkbox" id="selectLoaded" title="全选已加载的记录" aria-label="全选已加载的记录" disabled>
+        <label id="selectedCount" for="selectLoaded" aria-live="polite"></label>
+        <button class="text-action" id="openSelected" aria-label="打开选中" title="打开选中" disabled><svg class="icon" aria-hidden="true"><use href="#i-open"/></svg><span>打开选中</span></button>
+        <button class="text-action" id="saveSelected" aria-label="导出选中" title="导出选中" disabled><svg class="icon" aria-hidden="true"><use href="#i-export"/></svg><span>导出选中</span></button>
+        <button class="text-action danger" id="deleteSelected" aria-label="删除选中" title="删除选中" aria-haspopup="dialog" disabled hidden><svg class="icon" aria-hidden="true"><use href="#i-trash"/></svg><span>删除选中</span></button>
+        <button class="square" id="cancelSelection" aria-label="取消选择" title="取消选择" disabled><svg class="icon"><use href="#i-close"/></svg></button>
       </div>
     </main>
   </div>
@@ -314,8 +329,9 @@
       <p class="hint">搜索范围包括标题、网址和域名，默认忽略大小写。</p>
       <section id="webHelp" hidden>
         <h3>输入网址或搜索</h3>
+        <p class="hint">智能地址栏会按匹配程度、访问频率和时间推荐网页。按 → 接受选中的域名补全，按 Esc 收起建议并保留完整列表。底部的筛选只影响下拉建议。右侧的 × 仅隐藏本次建议。</p>
         <p class="hint" id="shortcutHelp"></p>
-        <p class="hint">输入时只搜索本机。按 ↑↓ 选择历史或书签，再按 Enter 打开。未选择时，Enter 直接打开网址，普通关键词交给所选搜索引擎。右侧箭头始终按文字搜索网络，已固定的筛选条件不会发送。</p>
+        <p class="hint">默认仅在本机匹配。开启网络联想并授权后，输入的普通关键词会在回车前发给 DuckDuckGo。按 ↑↓ 选择网页，Enter 打开。未选择时，Enter 打开网址或搜索关键词，右侧回车按钮按文字搜索。已固定的筛选条件不会发送。</p>
         <p class="hint">Ctrl+Enter 在新标签页打开，Shift+Enter 立即搜索本机。Esc 先取消选择，再清空输入。在其他页面按 Alt+Shift+H 打开本页。也可以在 Edge 地址栏输入 h 后按 Tab，搜索本机历史和书签。</p>
       </section>
       <h3>模糊搜索</h3>
@@ -407,6 +423,27 @@
           <label class="web-toggle"><input type="checkbox" id="preferBookmarks" aria-describedby="bookmarkPriorityHint">优先匹配书签</label>
           <p class="hint" id="bookmarkPriorityHint">在“全部”中搜索时，先显示匹配的书签，再显示历史记录。也适用于地址栏的扩展搜索建议。更改后自动保存。</p>
         </section>
+        <section id="smartSettings" aria-labelledby="smartSettingsTitle" hidden>
+          <div class="line">
+            <h3 id="smartSettingsTitle">智能地址栏</h3>
+            <label class="smart-master"><input type="checkbox" id="smartMode" checked>启用下拉建议</label>
+          </div>
+          <div id="smartOptions">
+            <div class="line">
+              <label for="suggestionLimit">下拉建议数量</label>
+              <input type="number" min="1" max="20" step="1" value="10" id="suggestionLimit" aria-label="下拉建议数量" inputmode="numeric">
+            </div>
+            <label class="web-toggle"><input id="inlineEnabled" type="checkbox" checked>自动补全网址</label>
+            <p class="hint">只补全匹配的域名。按 → 接受补全，继续输入可覆盖选中的部分。</p>
+            <label class="web-toggle"><input id="tabSearch" type="checkbox">搜索已打开的标签页</label>
+            <p class="hint">需要允许读取普通窗口中的标签页标题和网址。只在本机匹配，不影响浏览器的无痕窗口。</p>
+            <label class="web-toggle"><input id="preferTab" type="checkbox" checked>优先切换到已有标签页</label>
+            <p class="hint">选中已打开的网址时直接切换，按 Ctrl+Enter 仍可另开标签页。</p>
+            <label class="web-toggle"><input id="remoteSuggestions" type="checkbox">网络搜索联想（DuckDuckGo）</label>
+            <p class="hint">开启后，在“全部”建议中输入普通关键词时，文字会在回车前发往 DuckDuckGo 获取联想词。请勿输入敏感信息。联想服务与回车搜索引擎相互独立。</p>
+          </div>
+          <p class="hint" id="smartStatus" role="status">以上选项自动保存。关闭下拉建议后仍可使用完整列表。</p>
+        </section>
         <section id="resultShortcuts" aria-labelledby="shortcutTitle">
           <div class="line">
             <h3 id="shortcutTitle">搜索结果快捷键</h3>
@@ -427,7 +464,7 @@
         </section>
         <section id="webSettings" aria-label="网络搜索" hidden>
           <label class="web-toggle"><input type="checkbox" id="webEnabled" checked>回车打开网址或搜索网络</label>
-          <p class="hint">输入时只搜索本机。未选择结果时，Enter 打开网址或搜索关键词。关闭后，Enter 只搜索本机。用 ↑↓ 选择结果后，Enter 仍可打开所选网页。</p>
+          <p class="hint">默认在本机实时检索。未选择结果时，Enter 打开网址或搜索关键词。关闭后停用网络联想，Enter 只搜索本机。用 ↑↓ 选择结果后，Enter 仍可打开所选网页。</p>
           <div id="webOptions">
             <div class="web-options-row">
               <div>

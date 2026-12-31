@@ -516,4 +516,48 @@ export function createQuery(db, bookmarksFirst = null) {
   };
 }
 
+// Suggestions use the same filters and matcher, in their own worker. Limit
+// how much history is scanned per keystroke; the full list stays exhaustive.
+export function createSuggestionReader(db = archive) {
+  let read = cachedReader(db), deleted = 0;
+  return async (input, bookmarks, cancelled) => {
+    const f = filters(input), matcher = compile(criteria(input));
+    const {scope, tabs = []} = input;
+    const rows = [];
+    const matches = row => matchesFilters(row,f) && matcher.score(row) >= 0;
+    if (scope === 'bookmarks' || scope === 'all') {
+      for (const row of bookmarks) {
+        if ((!input.folder || row.folder === input.folder) && matches(row)) rows.push(row);
+      }
+    }
+    if (scope === 'tabs' || scope === 'all') {
+      for (const row of tabs) if (matches(row)) rows.push(row);
+    }
+    let truncated = false;
+    if (scope === 'all' || scope === 'history') {
+      const state = await db.stats();
+      if (deleted !== state.deletionVersion) {
+        read = cachedReader(db);
+        deleted = state.deletionVersion;
+      }
+      const view = {f,revision:state.revision,after:null,scanned:0};
+      const deadline = performance.now()+180;
+      while (!cancelled()) {
+        const chunk = await read(view,1024);
+        if (cancelled()) return null;
+        for (const row of chunk) if (row.seq <= view.revision && matches(row)) rows.push(row);
+        if (chunk.length < 1024) break;
+        view.scanned += chunk.length;
+        view.after = point(chunk.at(-1));
+        if (view.scanned >= 32768 || rows.length >= 6000 || performance.now() > deadline) {
+          truncated = true;
+          break;
+        }
+      }
+      if ((await db.stats()).deletionVersion !== state.deletionVersion) return null;
+    }
+    return {rows,truncated,highlight:matcher.highlighted};
+  };
+}
+
 export const query = createQuery(archive);

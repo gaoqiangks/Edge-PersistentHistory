@@ -15,7 +15,8 @@ parts={}
 for file in ['history.css','background.js','queue.js','records.js','history.html','history.js',
              'theme.js','toolbar.js','appearance.js','appearance.css','offscreen.html','offscreen.js',
              'archive-db.js','browser-client.js','folder-sync.js','library.js','query.js','search-worker.js',
-             'newtab-entry.js','web-search.js','address.js','omnibox.js','result-shortcuts.js','native-delete.js']:
+             'newtab-entry.js','web-search.js','address.js','omnibox.js','result-shortcuts.js','native-delete.js',
+             'smart-bar.js','smart-bar.css','smart-settings.js','smart-rank.js','smart-tabs.js','smart-remote.js']:
     parts[file]=(src/file).read_text(encoding='utf-8').encode()
 # Both entry points share one UI. Generate the native new tab for the source
 # directory as well as both packages without copying any user profile data.
@@ -39,7 +40,9 @@ assert manifest['version']==version and manifest['name']==cfg['name']
 assert manifest['chrome_url_overrides']=={'newtab':'newtab.html'}
 assert manifest['omnibox']=={'keyword':'h'}
 assert 'chrome_settings_overrides' not in manifest
-assert 'optional_permissions' not in manifest and 'optional_permissions' not in cfg
+assert manifest['optional_permissions']==list(cfg['optional_permissions'])==['tabs']
+assert manifest['optional_host_permissions']==list(cfg['optional_host_permissions'])==['https://duckduckgo.com/*']
+assert re.findall(r'connect-src ([^;]+)',manifest['content_security_policy']['extension_pages'])==['https://duckduckgo.com/ac/']
 assert 'tabs' not in manifest['permissions']
 assert manifest['description']==cfg['short']
 assert manifest['manifest_version']==3 and set(manifest['permissions'])==set(cfg['permissions'])
@@ -52,6 +55,16 @@ assert len(cfg['short'])<=132 and len(cfg['terms'])<=7 and max(map(len,cfg['term
 assert sum(len(w.split()) for w in cfg['terms'])<=21
 for file,b in parts.items():
     if file.endswith('.png'): continue
+    if file in ('manifest.json','smart-remote.js'):
+        for url in (b'https://duckduckgo.com/*',b'https://duckduckgo.com/ac/'):
+            assert b.count(url)==1
+            b=b.replace(url,b'')
+    if file=='smart-remote.js':
+        request=b"fetch(endpoint + '?q=' + encodeURIComponent(query) + '&type=list', {"
+        assert b.count(request)==1
+        assert b.index(b'permissions.contains({origins:[suggestionOrigin]})') < b.index(request)
+        assert all(opt in b for opt in (b"credentials:'omit'",b"referrerPolicy:'no-referrer'",b"redirect:'error'"))
+        b=b.replace(request,b'')
     if file=='address.js':
         # The parser recognizes local hostnames typed by the user. Do not
         # exempt bundled URLs, clients, or the other runtime modules.

@@ -59,14 +59,17 @@ async function verifyDelete(page) {
   await waitForCount(8);
   for(const width of [360,1280]){
     await page.setViewportSize({width,height:850});
-    await page.waitForSelector('#bulk:visible');
+    assert.ok(await page.isHidden('#bulk'));
     const y=await firstY();
     assert.ok(await page.isDisabled('#deleteSelected'));
     await entries.first().locator('input').check();
+    assert.ok(await page.isVisible('#bulk'));
+    assert.ok(await page.locator('#bulk').evaluate(el=>el.getBoundingClientRect().top>innerHeight/2));
     assert.equal(await firstY(),y);
     assert.ok(await page.isEnabled('#deleteSelected'));
     assert.ok(await page.locator('#bulk').evaluate(el=>el.scrollWidth<=el.clientWidth));
     await page.click('#cancelSelection');
+    assert.ok(await page.isHidden('#bulk'));
     assert.equal(await firstY(),y);
   }
   console.log('PASS selection and cancellation at mobile and desktop widths do not shift the first row');
@@ -104,6 +107,7 @@ async function verifyDelete(page) {
   await page.press('#search','Shift+Enter');
   await waitForCount(2);
   const selected=await ids();
+  await entries.first().locator('input').check();
   await page.check('#selectLoaded');
   await page.click('#deleteSelected');
   await page.waitForSelector('#deleteDialog:visible');

@@ -20,6 +20,9 @@ try {
     & node tests/web-search.mjs
     if ($LASTEXITCODE -ne 0) { throw 'Edge web search test failed.' }
 
+    & node tests/smart-bar.mjs
+    if ($LASTEXITCODE -ne 0) { throw 'Edge smart bar test failed.' }
+
     & node tests/merge-history.mjs
     if ($LASTEXITCODE -ne 0) { throw 'Edge history merge test failed.' }
 

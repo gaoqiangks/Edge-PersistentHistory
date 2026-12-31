@@ -1,10 +1,12 @@
 {
   "manifest_version": 3,
   "name": "Edge历史与书签",
-  "description": "在本机永久保存访问历史。选择云盘同步目录可跨电脑同步。普通新标签页提供历史与书签智能搜索。手动删除书签、删除历史、合并历史和间隔去重可分别同步删除 Edge 记录，默认全部关闭。历史明文保存，卸载前请备份。",
-  "version": "1.5.4",
+  "description": "在本机永久保存访问历史。选择云盘同步目录可跨电脑同步。普通新标签页显示智能地址栏，支持网址补全、历史与书签建议、切换已有标签页。标签页搜索和网络联想默认关闭。回车可搜索网络。历史明文保存，卸载前请备份。",
+  "version": "1.6.0",
   "key": "MIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEA1RLxjpLQb6crBxAVBa0oDwfa9UElP8PKg6UCjdc1bfvMWMUfn2sJn5BniENONW1/N2NIoLKvo3SHm0gTyCV5ZO4oYgxbKg2Q6azYxy1kV6Hn+y3xk9JuNUHLyOm2Y3faY824SsvSF0BW2HXjscCO1+WLHrKn+WwCwq/wYc+kL0Vc5FfvnZ71Cq0ZPi463eMMf9eEm+lZkEAMzRyTZjcv4EYXCUEMSWZfu1vnzDPmcpj7DlnB6FeGshgs7TZhxxmDqGlUukcpq9z491pgP89ev7ojAIpcvrGhfG8UEpPFGotJaf+9+1HjarJ8URc07UIqI4qpNYamIjZ+6/3WmfsQ0wIDAQAB",
-  "permissions": ["history", "bookmarks", "storage", "unlimitedStorage", "alarms", "offscreen", "search"],
+  "permissions": ["history", "bookmarks", "storage", "unlimitedStorage", "alarms", "offscreen", "search", "favicon"],
+  "optional_permissions": ["tabs"],
+  "optional_host_permissions": ["https://duckduckgo.com/*"],
   "incognito": "not_allowed",
   "chrome_url_overrides": {"newtab": "newtab.html"},
   "omnibox": {"keyword": "h"},
@@ -26,6 +28,6 @@
     }
   },
   "content_security_policy": {
-    "extension_pages": "default-src 'self'; script-src 'self'; object-src 'none'; connect-src 'none'; img-src 'self' data:; style-src 'self' 'unsafe-inline'; frame-src 'none'; base-uri 'none'; form-action 'none'"
+    "extension_pages": "default-src 'self'; script-src 'self'; object-src 'none'; connect-src https://duckduckgo.com/ac/; img-src 'self' data:; style-src 'self' 'unsafe-inline'; frame-src 'none'; base-uri 'none'; form-action 'none'"
   }
 }

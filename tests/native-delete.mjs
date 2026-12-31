@@ -67,7 +67,9 @@ try {
   await configure([false,false],[true,false]);
   await page.click('#scopes [data-scope="bookmarks"]');
   await favorite(one).waitFor();
+  await favorite(one).locator('input').check();
   assert.ok(await page.isVisible('#deleteSelected'));
+  await page.click('#cancelSelection');
   await removeOne(favorite(one));
   assert.deepEqual(await bookmarks(),[two]);
   assert.deepEqual(await visits(shared),original);

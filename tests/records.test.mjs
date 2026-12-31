@@ -188,13 +188,14 @@ test('manifest identity, least privileges and isolated opt-in Edge mutations',()
   assert.equal(id,'fcldlcdnockfdfciplnoiogfpebgemic');
   assert.equal(m.incognito,'not_allowed');
   assert.equal(m.name,'Edge历史与书签');
-  assert.deepEqual(m.permissions.sort(),['alarms','bookmarks','history','offscreen','search','storage','unlimitedStorage']);
+  assert.deepEqual(m.permissions.sort(),['alarms','bookmarks','favicon','history','offscreen','search','storage','unlimitedStorage']);
   const watcher=readFileSync(new URL('offscreen.js',dir),'utf8');
   assert.doesNotMatch(watcher,/chrome\.(history|storage|tabs|action)|\bfetch\s*\(|XMLHttpRequest/);
   assert.equal(m.host_permissions,undefined);
   assert.deepEqual(m.chrome_url_overrides,{newtab:'newtab.html'});
-  assert.equal(m.optional_permissions,undefined);
-  assert.equal(m.optional_host_permissions,undefined);
+  assert.deepEqual(m.optional_permissions,['tabs']);
+  assert.deepEqual(m.optional_host_permissions,['https://duckduckgo.com/*']);
+  assert.match(m.content_security_policy.extension_pages,/connect-src https:\/\/duckduckgo\.com\/ac\/;/);
   assert.equal(m.chrome_settings_overrides,undefined);
   assert.equal(m.content_scripts,undefined);
   assert.equal(m.commands._execute_action.suggested_key.default,'Alt+Shift+H');
@@ -207,13 +208,16 @@ test('manifest identity, least privileges and isolated opt-in Edge mutations',()
   }
   // Only an explicit selection in the omnibox may navigate the current tab.
   for (const file of readdirSync(dir).filter(f=>f.endsWith('.js') && f!=='omnibox.js')) {
-    assert.doesNotMatch(readFileSync(new URL(file,dir),'utf8'),/\btabs\.update\b/);
+    const code=readFileSync(new URL(file,dir),'utf8');
+    assert.doesNotMatch(file==='smart-tabs.js' ? code.replace('api.tabs.update(item.tabId,{active:true})','') : code,/\btabs\.update\b/);
   }
   const calls=[...src.matchAll(/chrome\.history\.(\w+)/g)].map(m=>m[1]);
   assert.deepEqual([...new Set(calls)].sort(),['getVisits','onVisited','search']);
   const bookmarks=[...src.matchAll(/chrome\.bookmarks\.(\w+)/g)].map(m=>m[1]);
   assert.deepEqual([...new Set(bookmarks)].sort(),['getTree','onChanged','onChildrenReordered','onCreated','onImportEnded','onMoved','onRemoved']);
-  assert.doesNotMatch(src,/chrome\.(browsingData|runtime\.connectNative|scripting|cookies|management)|\bfetch\s*\(|XMLHttpRequest|\.innerHTML\s*=/);
+  assert.equal(src.match(/\bfetch\s*\(/g)?.length,1);
+  assert.match(readFileSync(new URL('smart-remote.js',dir),'utf8'),/fetch\(endpoint \+ '\?q='/);
+  assert.doesNotMatch(src,/chrome\.(browsingData|runtime\.connectNative|scripting|cookies|management)|XMLHttpRequest|\.innerHTML\s*=/);
 });
 const styles=['archive','book','hourglass','classic'];
 test('theme follows the browser, independently of manual color and style choices',async()=>{

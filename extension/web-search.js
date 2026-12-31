@@ -1,5 +1,5 @@
-// No suggestions, remote icons or query history. Templates are used only by
-// the explicit submit handler; the local search pipeline never calls them.
+// Web navigation is independent of optional network suggestions. Never submit
+// local results, pinned filters, or the contents of other open tabs.
 import {addressForInput} from './address.js';
 
 const engines = {
@@ -144,8 +144,8 @@ export function bindWebSearch({notify, showPreferences, shortcuts}) {
     if (newTab || settings.target === 'new') await chrome.tabs.create({url,active:true});
     else location.assign(url);
   }
-  async function run(newTab, forceSearch = false) {
-    const text = search.value.trimStart();
+  async function run(newTab, forceSearch = false, value = search.value, openAddress = openUrl) {
+    const text = value.trimStart();
     if (!settings.enabled || !text) { search.focus(); return; }
     try {
       if (!forceSearch) {
@@ -154,7 +154,7 @@ export function bindWebSearch({notify, showPreferences, shortcuts}) {
           notify('网址无效或协议不受支持，已保留本机搜索结果。',true);
           return;
         }
-        if (destination) return await openUrl(destination,newTab);
+        if (destination) return await openAddress(destination,newTab);
       }
       if (settings.engine === 'default') {
         if (!chrome.search?.query) throw new Error('当前浏览器不支持默认引擎，请在搜索框右侧选择其他引擎。');
@@ -170,5 +170,12 @@ export function bindWebSearch({notify, showPreferences, shortcuts}) {
   }
   submit.onclick = event => run(event.ctrlKey || event.metaKey,true);
   paint();
-  return {get enabled() { return settings.enabled; },run,openUrl,paint,openSettings,draft,persist};
+  return {
+    get enabled() { return settings.enabled; },
+    get label() {
+      return settings.engine === 'default' ? 'Edge 默认引擎' :
+        settings.engine === 'custom' ? customLabel(settings.template) : engines[settings.engine].label;
+    },
+    run,openUrl,paint,openSettings,draft,persist
+  };
 }
