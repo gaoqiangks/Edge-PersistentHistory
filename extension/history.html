@@ -403,6 +403,10 @@
           <option value="regex">正则表达式</option>
         </select>
         <p class="hint" id="defaultSearchHint">选择后自动保存，应用于当前页和以后打开的页面。搜索框旁的按钮只切换当前页的搜索方式。</p>
+        <section id="bookmarkPriority" hidden>
+          <label class="web-toggle"><input type="checkbox" id="preferBookmarks" aria-describedby="bookmarkPriorityHint">优先匹配书签</label>
+          <p class="hint" id="bookmarkPriorityHint">在“全部”中搜索时，先显示匹配的书签，再显示历史记录。也适用于地址栏的扩展搜索建议。更改后自动保存。</p>
+        </section>
         <section id="resultShortcuts" aria-labelledby="shortcutTitle">
           <div class="line">
             <h3 id="shortcutTitle">搜索结果快捷键</h3>

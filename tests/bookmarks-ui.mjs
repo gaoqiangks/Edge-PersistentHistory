@@ -229,6 +229,37 @@ try {
   assert.deepEqual(await native(),after);
   await fresh.close();
   console.log('PASS explicit library tab restores bookmark scope without copying search or selection');
+  // A newer visit sorts ahead of the older bookmark until the user opts in.
+  const latest='观测手册 · 最近访问';
+  await page.evaluate(async ({url,title})=>{
+    const db=await import('./archive-db.js');
+    await db.append([{url,title,time:Date.now()+1000,device:'隔离测试'}]);
+  },{url:shared,title:latest});
+  await scope('all').click();
+  await page.click('[data-mode=exact]');
+  await search('观测手册',[latest,renamed]);
+  assert.deepEqual(await rows.locator('.record-title').allTextContents(),[latest,renamed]);
+  await page.click('#settings');
+  assert.equal(await page.isChecked('#preferBookmarks'),false);
+  await page.check('#preferBookmarks');
+  await page.waitForSelector('#results section[data-day=bookmark]',{state:'attached'});
+  await page.click('#preferences footer [data-close]');
+  assert.deepEqual(await rows.locator('.record-title').allTextContents(),[renamed,latest]);
+  await page.press('#search','Tab');
+  assert.equal(await page.getAttribute('.entry.keyboard-active','data-kind'),'bookmark');
+  await page.press('#search','Escape');
+  const otherTab=await openLibraryTab(ctx,sw);
+  assert.ok(await otherTab.isChecked('#preferBookmarks'));
+  assert.equal(await otherTab.locator('section[data-day=bookmark]').count(),0);
+  await otherTab.click('#settings');
+  await otherTab.uncheck('#preferBookmarks');
+  await otherTab.close();
+  await page.waitForSelector('#results .day-title time');
+  assert.equal(await page.isChecked('#preferBookmarks'),false);
+  assert.deepEqual(await rows.locator('.record-title').allTextContents(),[latest,renamed]);
+  assert.equal(await page.inputValue('#search'),'观测手册');
+  assert.deepEqual(await native(),after);
+  console.log('PASS default order, bookmark priority, Tab selection, cross-tab updates and restoration');
   assert.deepEqual(errors,[]);
   console.log('PASS live native rename, move and removal, offline bookmark open without modifying favorites');
 } finally {

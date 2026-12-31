@@ -32,7 +32,10 @@ function choices(rows) {
 // keeps suggestions responsive for large archives; the main page searches
 // the entire library. Never run user-supplied regular expressions here.
 async function suggestions(api, db, q, obsolete) {
-  const tree = await api.bookmarks.getTree().catch(()=>[]);
+  const [tree, {preferBookmarks}] = await Promise.all([
+    api.bookmarks.getTree().catch(()=>[]),
+    api.storage.local.get({preferBookmarks:false}).catch(()=>({preferBookmarks:false}))
+  ]);
   if (obsolete()) return;
   const until = performance.now() + 500;
   const library = createLibraryQuery({
@@ -43,7 +46,7 @@ async function suggestions(api, db, q, obsolete) {
   const rows = [];
   let cursor = '', found;
   do {
-    const page = await library({op:'search',q,mode:'fuzzy',cursor,limit:50});
+    const page = await library({op:'search',q,mode:'fuzzy',cursor,limit:50,preferBookmarks});
     if (obsolete()) return;
     rows.push(...page.rows);
     cursor = page.cursor;

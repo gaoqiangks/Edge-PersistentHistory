@@ -458,7 +458,8 @@ footer button { min-width: 74px }
 #deleteSettings:has(:checked) #deleteSyncHint { color: var(--danger) }
 #deleteNote, #pruneProgress { white-space: pre-line }
 #pruneProgress { padding: 9px 12px; background: var(--soft); border-radius: 8px; font-variant-numeric: tabular-nums }
-#resultShortcuts { margin-top: 18px; padding-top: 16px; border-top: 1px solid var(--line) }
+#bookmarkPriority, #resultShortcuts { margin-top: 18px; padding-top: 16px; border-top: 1px solid var(--line) }
+#bookmarkPriorityHint { margin-left: 24px }
 #resetShortcuts { margin-right: 0; padding-right: 0 }
 .shortcut-fields { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; margin-top: 11px }
 .shortcut-fields label { font-size: 13px; color: var(--muted) }

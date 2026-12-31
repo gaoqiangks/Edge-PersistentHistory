@@ -30,7 +30,7 @@ function fixture(t) {
       update:async options=>tabs.push({method:'update',...options}),
       create:async options=>tabs.push({method:'create',...options})
     },
-    storage:{session:{
+    storage:{local:{get:async defaults=>defaults},session:{
       set:async data=>Object.entries(data).forEach(([key,value])=>session.set(key,value)),
       remove:async key=>session.delete(key)
     }}
@@ -56,6 +56,17 @@ test('unscoped input supports local bookmark and history suggestions without onI
   await events.Entered(list[0].content,'newBackgroundTab');
   assert.deepEqual(tabs,[{method:'create',active:false,url}]);
   assert.equal(session.size,0);
+});
+
+test('omnibox chooses the older bookmark before deduplicating a shared URL when enabled',async t=>{
+  const {input,api,url}=fixture(t);
+  api.bookmarks.getTree=async()=>[{id:'1',url,title:'财务资料',dateAdded:1}];
+  assert.match((await input('财务'))[0].description,/历史.*example\.test/);
+  api.storage.local.get=async defaults=>({...defaults,preferBookmarks:true});
+  const list=await input('财务');
+  assert.equal(list.length,2);
+  assert.match(list[0].description,/书签.*example\.test/);
+  assert.match(list[1].description,/历史.*second\.test/);
 });
 
 test('plain Enter opens a local search with a short-lived session token, never the query in the URL',async t=>{

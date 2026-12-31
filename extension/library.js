@@ -57,9 +57,13 @@ function source(archive, bookmarks) {
 // cursors and cache, so a continuation can never cross into another scope.
 export function createLibraryQuery(archive, bookmarks = []) {
   const numbered = (row,i) => ({...row,seq:i+1});
-  const saved = bookmarks.slice().sort(compare).map(numbered);
+  const ordered = bookmarks.slice().sort(compare);
+  const saved = ordered.map(numbered);
   const history = createQuery(archive);
   const all = createQuery(saved.length ? source(archive,saved) : archive);
+  // This query reads visits directly. Its bookmark prefix needs no virtual
+  // sequence numbers, and its cursors cannot be reused for the mixed order.
+  const prioritized = createQuery(archive,ordered);
   // Keep only the current folder's query. Its sequence numbers are local
   // to the selected path, which is compared literally, never as a pattern.
   let path, only;
@@ -75,6 +79,10 @@ export function createLibraryQuery(archive, bookmarks = []) {
     const scope = input.scope ?? 'all';
     if (input.op === 'top' || scope === 'history') return history(input);
     if (scope !== 'all' && scope !== 'bookmarks') throw Error('不支持的搜索范围。');
+    if (scope === 'all' && input.preferBookmarks === true && saved.length &&
+        (input.q?.trim() || input.clauses?.some(c=>c.q?.trim()))) {
+      return prioritized(input);
+    }
     const run = scope === 'all' ? all : folderQuery(input.folder || null);
     const page = await run(input);
     if (!saved.length) return page;

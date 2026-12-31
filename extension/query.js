@@ -279,7 +279,10 @@ function filters(input) {
 function inScope(row, f, revision) {
   // seq is append-only. Pages keep the revision captured before the first
   // scan, including when another device backfills older history during export.
-  return row.seq <= revision && row.time >= f.from && row.time < f.to &&
+  return row.seq <= revision && matchesFilters(row, f);
+}
+function matchesFilters(row, f) {
+  return row.time >= f.from && row.time < f.to &&
     (!f.device || row.device === f.device) && (!f.domain || row.domain === f.domain) &&
     (!f.url || row.url === f.url);
 }
@@ -404,7 +407,20 @@ function finalize(view) {
   view.buckets = null;
 }
 
-export function createQuery(db) {
+// The bookmark snapshot is already in descending date order. Keep matches
+// ahead of the history stream without loading or sorting all visits first.
+function matchingBookmarks(bookmarks, view) {
+  const hits = [];
+  for (const row of bookmarks) {
+    if (!matchesFilters(row,view.f)) continue;
+    const score = view.matcher.score(row);
+    if (score >= 0) hits.push({row,score});
+  }
+  if (view.buckets) hits.sort((a,b)=>b.score-a.score);
+  return hits.map(hit=>hit.row);
+}
+
+export function createQuery(db, bookmarksFirst = null) {
   let readPage = cachedReader(db), deletionVersion = 0;
   // A tab can have its own scroll cursor and a concurrent CSV cursor. Each
   // points to an immutable ordering after ranking, never a shared read head.
@@ -431,24 +447,40 @@ export function createQuery(db) {
     if (input.op === 'top') return top(revision,f,readPage);
     if (input.op !== 'search') throw Error('不支持的查询。');
     const parts = criteria(input), key = JSON.stringify([f,parts]);
-    const limit = Math.max(1,Math.min(200,Math.trunc(input.limit ?? 50) || 1));
-    let view, offset = 0;
+    let limit = Math.max(1,Math.min(200,Math.trunc(input.limit ?? 50) || 1));
+    let view, offset = 0, bookmarkOffset = 0;
     if (input.cursor) {
-      const match = /^(s|p):([a-f0-9-]{36}):([0-9]+)$/.exec(input.cursor);
+      const match = /^(s|p|b):([a-f0-9-]{36}):([0-9]+)$/.exec(input.cursor);
       if (!match) throw expired();
       const [,kind,token,position] = match;
       view = recent.get(token);
       if (!view || view.key !== key) throw expired();
-      if (kind === 'p') {
+      bookmarkOffset = kind === 'b' ? Number(position) : null;
+      if (kind === 'b') {
+        if (!view.bookmarks || !bookmarkOffset || bookmarkOffset > view.bookmarks.length) throw expired();
+      } else if (kind === 'p') {
         offset = Number(position);
         if (!view.order || offset >= view.order.length || !offset) throw expired();
       } else if (view.order || Number(position) !== view.scanned) throw expired();
     } else {
       view = [...recent.values()].find(v=>v.order && v.key === key && v.revision === revision);
-      view ??= makeView(key,revision,f,parts);
+      if (!view) {
+        view = makeView(key,revision,f,parts);
+        if (bookmarksFirst) view.bookmarks = matchingBookmarks(bookmarksFirst,view);
+      }
     }
+    // Only the first request and b: continuations include bookmark matches.
+    // s: and p: always refer to the original archive cursor and score order.
+    const prefix = view.bookmarks && bookmarkOffset !== null
+      ? view.bookmarks.slice(bookmarkOffset,bookmarkOffset+limit) : [];
+    limit -= prefix.length;
     let rows, cursor = '', partial = false;
-    if (!view.order) {
+    if (!limit) {
+      rows = [];
+      if (bookmarkOffset+prefix.length < view.bookmarks.length || view.revision) {
+        cursor = 'b:' + view.token + ':' + (bookmarkOffset+prefix.length);
+      }
+    } else if (!view.order) {
       const page = await scan(readPage,view,limit);
       rows = page.rows;
       if (page.more) {
@@ -456,7 +488,7 @@ export function createQuery(db) {
         partial = rows.length < limit;
       } else if (view.buckets) finalize(view);
     }
-    if (view.order) {
+    if (limit && view.order) {
       const ids = Array.from(view.order.subarray(offset,offset+limit));
       rows = ids.length ? await db.getRows(ids) : [];
       if (rows.length !== ids.length || rows.some((r,i)=>!r || r.seq !== ids[i])) throw expired();
@@ -465,6 +497,7 @@ export function createQuery(db) {
     }
     if (cursor || view.order) keep(view);
     else recent.delete(view.token);
+    if (prefix.length) rows = prefix.concat(rows);
     if (input.highlight && parts.length) rows = rows.map(view.matcher.highlighted);
     return {ok:true,rows,cursor,partial};
   }

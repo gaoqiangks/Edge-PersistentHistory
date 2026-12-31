@@ -133,6 +133,38 @@ test('ranked pages, whole-word and regex refinement, highlights and CSV agree ac
   assert.deepEqual(await collect({mode:'regex',q:'Scholar$'}),[a,b2]);
 });
 
+test('bookmark priority applies before pagination, preserving each group’s search order',async()=>{
+  const {collect,search} = fixture();
+  const ranked={mode:'fuzzy',q:'gsch'};
+  for (const [query,expected] of [
+    [ranked,[b10,b3,b2,c,a]],
+    [{mode:'exact',q:'papers.test'},[b10,b2,b3,a,c]],
+    [{mode:'regex',q:'Scholar$'},[b2,a]],
+    [{clauses:[ranked,{mode:'exact',q:'papers.test'}]},[b10,b3,b2,c,a]]
+  ]) {
+    const options={scope:'all',preferBookmarks:true,...query};
+    assert.deepEqual(await collect({...options,limit:1}),expected);
+    assert.deepEqual(await collect({...options,limit:200}),expected);
+    const {cursor}=await search({...options,limit:1});
+    assert.ok(cursor);
+    await assert.rejects(search({...options,preferBookmarks:false},cursor),/过期/);
+  }
+  assert.deepEqual(await collect({...ranked,preferBookmarks:false}),[b10,c,b3,a,b2]);
+});
+
+test('bookmark priority leaves browsing, single-source views and top sites unchanged',async()=>{
+  const {collect,run} = fixture();
+  const prefs={preferBookmarks:true,limit:2};
+  assert.deepEqual(await collect(prefs),[a,b10,b2,c,b3]);
+  assert.deepEqual(await collect({...prefs,url}),[a,b10,b2,c,b3]);
+  const ranked={...prefs,mode:'fuzzy',q:'gsch'};
+  assert.deepEqual(await collect({...ranked,scope:'history'}),[c,a]);
+  assert.deepEqual(await collect({...ranked,scope:'bookmarks',folder}),[b10,b3]);
+  assert.deepEqual(await collect({...ranked,device:'台式机'}),[c,a]);
+  assert.deepEqual(await collect({...ranked,start:100}),[b10,b2,c,a]);
+  assert.deepEqual(await run({...prefs,op:'top'}),await run({op:'top'}));
+});
+
 test('scope and bookmark snapshot isolate cursors, top sites always count visits only',async()=>{
   const {archive,search,run} = fixture();
   const {cursor} = await search({limit:1});
@@ -174,4 +206,27 @@ test('an empty partial page can continue into undated bookmarks with bounded his
   assert.deepEqual(first.rows,[]);
   assert.deepEqual(await collect(options,first.cursor),[undated]);
   assert.ok(reads.every(({limit})=>limit<=1024));
+});
+
+test('bookmark-first pages precede a multi-chunk history scan and keep its cutoff',async()=>{
+  const {search,collect,rows,reads,remove}=fixture([b3,b2,b10]);
+  for(let i=3;i<=4500;i++)rows.push(visit(i,i.toString(16).padStart(8,'0'),'Other',100+i));
+  for (const mode of ['fuzzy','exact','regex']) {
+    const options={scope:'all',preferBookmarks:true,mode,q:'papers.test',limit:2};
+    const first=await search(options);
+    assert.deepEqual(first.rows,[b10,b2]);
+    assert.equal(reads.length,0);
+    const rest=await collect({...options,limit:200},first.cursor);
+    assert.equal(rest.length,4501);
+    assert.deepEqual(rest[0],b3);
+    assert.equal(new Set(rest.map(row=>row.id)).size,4501);
+    reads.length=0;
+  }
+  const opts={preferBookmarks:true,mode:'exact',q:'gsch',limit:1};
+  const start=await search(opts);
+  rows.push(visit(4501,'d','gsch',101));
+  assert.deepEqual(await collect(opts,start.cursor),[b3,c]);
+  const stale=await search(opts);
+  remove(2);
+  await assert.rejects(search(opts,stale.cursor),/过期/);
 });

@@ -233,11 +233,40 @@ document.addEventListener('visibilitychange', () => {
 });
 const deletionOptions = ['syncDeleteBookmarks','syncDeleteHistory','syncMergeHistory','syncRepeatHistory'];
 if (localClient) chrome.storage.onChanged.addListener((changes, area) => {
+  if (area === 'local' && changes.preferBookmarks) {
+    applyBookmarkPriority(changes.preferBookmarks.newValue);
+  }
   if (area === 'local' && !document.hidden && (changes.waiting || changes.folderSnoozeUntil ||
       deletionOptions.some(key => changes[key]))) refresh();
 });
 
 // Preferences and backup actions
+let preferBookmarks = false;
+function applyBookmarkPriority(value) {
+  const enabled = value === true;
+  $('preferBookmarks').checked = enabled;
+  if (enabled === preferBookmarks) return;
+  preferBookmarks = enabled;
+  if (status?.connected && scope === 'all' && hasQuery()) reload(true);
+}
+async function loadBookmarkPriority() {
+  if (!localClient) return;
+  try {
+    const saved = await chrome.storage.local.get({preferBookmarks:false});
+    applyBookmarkPriority(saved.preferBookmarks);
+  } catch { /* Fall back to the regular ordering. */ }
+  $('bookmarkPriority').hidden = false;
+}
+$('preferBookmarks').onchange = () => act($('preferBookmarks'), async () => {
+  const enabled = $('preferBookmarks').checked;
+  try {
+    await chrome.storage.local.set({preferBookmarks:enabled});
+    applyBookmarkPriority(enabled);
+  } catch {
+    $('preferBookmarks').checked = preferBookmarks;
+    notify('未能保存书签优先设置，请重试。',true);
+  }
+});
 const shortcuts = bindResultShortcuts(() => webSearch?.paint());
 const webSearch = localClient ? bindWebSearch({notify,showPreferences,shortcuts}) : null;
 function previewProfileDirectory() {
@@ -689,6 +718,7 @@ function filters() {
   const value = $('search').value.trimStart();
   const q = mode === 'regex' ? value : value.trimEnd();
   if (q) Object.assign(f, {q, mode});
+  if (preferBookmarks && f.scope === 'all' && (q || f.clauses)) f.preferBookmarks = true;
   if ($('device').value) f.device = $('device').value;
   const today = midnight();
   if (period === 'custom') {
@@ -1094,10 +1124,16 @@ function appendRows(batch) {
   let group = $('results').lastElementChild;
   for (const r of batch) {
     if (rows.has(r.id)) continue;
-    const date = new Date(r.time), key = ranked ? 'relevance' : r.time ? dayKey(date) : 'unknown';
+    const date = new Date(r.time);
+    const key = query.preferBookmarks ? (r.kind === 'bookmark' ? 'bookmark' : 'history')
+      : ranked ? 'relevance' : r.time ? dayKey(date) : 'unknown';
     if (group?.dataset.day !== key) {
       const heading = el('h2', 'day-title');
-      if (ranked) {
+      if (query.preferBookmarks) {
+        const bookmark = r.kind === 'bookmark';
+        const order = ranked ? '按相关度排序' : bookmark ? '按收藏时间排序' : '按访问时间排序';
+        heading.append(bookmark ? '书签' : '历史', el('small', '', order));
+      } else if (ranked) {
         heading.append('搜索结果', el('small', '', '按相关度排序'));
       } else if (!r.time) {
         heading.textContent = '未记录收藏日期';
@@ -1657,4 +1693,4 @@ function handoffFailed() {
   notify('未能读取地址栏中的搜索词，请在此页重新输入。',true);
 }
 window.addEventListener('hashchange',()=>takeOmniboxQuery().catch(handoffFailed));
-takeOmniboxQuery().catch(handoffFailed).finally(()=>refresh());
+Promise.all([loadBookmarkPriority(),takeOmniboxQuery().catch(handoffFailed)]).then(()=>refresh());
