@@ -107,7 +107,9 @@ function channel() {
 }
 const search = channel(), exportRows = channel(), sites = channel(), suggestions = channel();
 export async function suggest(input) {
-  if (input.scope === 'tabs' || input.scope === 'history') return suggestions(input);
+  if (input.bookmarkSuggestions === false || input.scope === 'tabs' || input.scope === 'history') {
+    return suggestions(input);
+  }
   if (!snapshot) await refreshBookmarks();
   return suggestions(input,(await snapshot).rows);
 }

@@ -1,8 +1,9 @@
 import {suggestionOrigin} from './smart-remote.js';
 
 const defaults = {
-  smartMode:true, inlineEnabled:true, tabSearch:false, preferTab:true,
-  remoteSuggestions:false, suggestionLimit:10
+  smartMode:true, suggestionLimit:10,
+  historySuggestions:true, bookmarkSuggestions:true, addressSuggestions:true, webSuggestions:true,
+  tabSearch:false, remoteSuggestions:false, inlineEnabled:true, preferTab:true
 };
 const grants = {
   tabSearch:{permissions:['tabs']},
@@ -20,6 +21,7 @@ export function bindSmartSettings(changed) {
     for (const key of keys) if (key !== 'suggestionLimit') $(key).checked = prefs[key];
     limit.value = prefs.suggestionLimit;
     $('smartOptions').hidden = !prefs.smartMode;
+    $('inlineEnabled').disabled = !prefs.addressSuggestions;
     $('preferTab').disabled = !prefs.tabSearch;
     $('smartSettings').hidden = false;
     changed();

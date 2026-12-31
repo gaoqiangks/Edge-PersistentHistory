@@ -329,9 +329,9 @@
       <p class="hint">搜索范围包括标题、网址和域名，默认忽略大小写。</p>
       <section id="webHelp" hidden>
         <h3>输入网址或搜索</h3>
-        <p class="hint">智能地址栏会按匹配程度、访问频率和时间推荐网页。按 → 接受选中的域名补全，按 Esc 收起建议并保留完整列表。底部的筛选只影响下拉建议。右侧的 × 仅隐藏本次建议。</p>
+        <p class="hint">下拉建议默认选中第一条，按 Enter 打开，按 ↑↓ 切换。按 → 接受域名补全，按 Esc 收起建议并保留完整列表。底部只显示已开启的筛选项。点 × 仅隐藏本次建议。</p>
         <p class="hint" id="shortcutHelp"></p>
-        <p class="hint">默认仅在本机匹配。开启网络联想并授权后，输入的普通关键词会在回车前发给 DuckDuckGo。按 ↑↓ 选择网页，Enter 打开。未选择时，Enter 打开网址或搜索关键词，右侧回车按钮按文字搜索。已固定的筛选条件不会发送。</p>
+        <p class="hint">默认仅在本机匹配。开启网络联想并授权后，输入的普通关键词会在回车前发给 DuckDuckGo。未选中建议时，Enter 打开网址或搜索关键词。点击右侧回车按钮可直接搜索输入的文字。已固定的筛选条件不会发送。</p>
         <p class="hint">Ctrl+Enter 在新标签页打开，Shift+Enter 立即搜索本机。Esc 先取消选择，再清空输入。在其他页面按 Alt+Shift+H 打开本页。也可以在 Edge 地址栏输入 h 后按 Tab，搜索本机历史和书签。</p>
       </section>
       <h3>模糊搜索</h3>
@@ -433,14 +433,24 @@
               <label for="suggestionLimit">下拉建议数量</label>
               <input type="number" min="1" max="20" step="1" value="10" id="suggestionLimit" aria-label="下拉建议数量" inputmode="numeric">
             </div>
-            <label class="web-toggle"><input id="inlineEnabled" type="checkbox" checked>自动补全网址</label>
-            <p class="hint">只补全匹配的域名。按 → 接受补全，继续输入可覆盖选中的部分。</p>
-            <label class="web-toggle"><input id="tabSearch" type="checkbox">搜索已打开的标签页</label>
-            <p class="hint">需要允许读取普通窗口中的标签页标题和网址。只在本机匹配，不影响浏览器的无痕窗口。</p>
-            <label class="web-toggle"><input id="preferTab" type="checkbox" checked>优先切换到已有标签页</label>
-            <p class="hint">选中已打开的网址时直接切换，按 Ctrl+Enter 仍可另开标签页。</p>
-            <label class="web-toggle"><input id="remoteSuggestions" type="checkbox">网络搜索联想（DuckDuckGo）</label>
-            <p class="hint">开启后，在“全部”建议中输入普通关键词时，文字会在回车前发往 DuckDuckGo 获取联想词。请勿输入敏感信息。联想服务与回车搜索引擎相互独立。</p>
+            <div class="smart-sources" role="group" aria-labelledby="smartSourcesTitle" aria-describedby="smartSourcesHint">
+              <h3 id="smartSourcesTitle">建议来源</h3>
+              <p class="hint" id="smartSourcesHint">只控制下拉建议，不影响历史归档、完整列表或主动搜索。</p>
+              <div class="smart-source-grid">
+                <label class="web-toggle"><input id="historySuggestions" type="checkbox" checked>历史记录</label>
+                <label class="web-toggle"><input id="bookmarkSuggestions" type="checkbox" checked>书签</label>
+                <label class="web-toggle"><input id="addressSuggestions" type="checkbox" checked>网址直达</label>
+                <label class="web-toggle"><input id="webSuggestions" type="checkbox" checked>搜索引擎</label>
+              </div>
+              <label class="web-toggle"><input id="tabSearch" type="checkbox" aria-describedby="tabSearchHint">搜索已打开的标签页</label>
+              <p class="hint" id="tabSearchHint">需授权读取普通窗口中的标签页标题和网址。只在本机匹配，不读取无痕窗口。</p>
+              <label class="web-toggle"><input id="remoteSuggestions" type="checkbox" aria-describedby="remoteSuggestionsHint">网络搜索联想（DuckDuckGo）</label>
+              <p class="hint" id="remoteSuggestionsHint">开启后，在“全部”中输入的普通关键词会在回车前发给 DuckDuckGo，与所选搜索引擎无关。请勿输入敏感信息。</p>
+            </div>
+            <label class="web-toggle"><input id="inlineEnabled" type="checkbox" checked aria-describedby="inlineHint">自动补全网址</label>
+            <p class="hint" id="inlineHint">需开启“网址直达”。按 → 接受域名补全，继续输入可覆盖选中的部分。</p>
+            <label class="web-toggle"><input id="preferTab" type="checkbox" checked aria-describedby="preferTabHint">优先切换到已有标签页</label>
+            <p class="hint" id="preferTabHint">需开启标签页搜索。按 Ctrl+Enter 仍可另开标签页。</p>
           </div>
           <p class="hint" id="smartStatus" role="status">以上选项自动保存。关闭下拉建议后仍可使用完整列表。</p>
         </section>
@@ -464,7 +474,7 @@
         </section>
         <section id="webSettings" aria-label="网络搜索" hidden>
           <label class="web-toggle"><input type="checkbox" id="webEnabled" checked>回车打开网址或搜索网络</label>
-          <p class="hint">默认在本机实时检索。未选择结果时，Enter 打开网址或搜索关键词。关闭后停用网络联想，Enter 只搜索本机。用 ↑↓ 选择结果后，Enter 仍可打开所选网页。</p>
+          <p class="hint">下拉建议默认选中第一条。关闭后不再自动选中建议，同时停用网址直达、搜索引擎建议和网络联想。此时 Enter 只搜索本机，手动选择网页后仍可按 Enter 打开。</p>
           <div id="webOptions">
             <div class="web-options-row">
               <div>

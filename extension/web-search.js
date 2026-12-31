@@ -55,6 +55,12 @@ export function bindWebSearch({notify, showPreferences, shortcuts}) {
     quick.value = settings.engine;
     $('webActions').hidden = !settings.enabled;
     hint.hidden = false;
+    const suggestion = $('suggestionList').querySelector('[aria-selected=true]');
+    if (suggestion) {
+      hint.textContent = (suggestion.dataset.url ? 'Enter 打开所选网页' : 'Enter 搜索所选文字') +
+        ' · ↑↓ 切换 · Esc 收起建议';
+      return;
+    }
     if ($('results').querySelector('.keyboard-active a.record')) {
       hint.textContent = shortcuts.hint + ' 切换 · Enter 打开 · Ctrl+Enter 新标签页 · Esc 取消';
       return;

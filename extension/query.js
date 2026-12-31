@@ -525,7 +525,7 @@ export function createSuggestionReader(db = archive) {
     const {scope, tabs = []} = input;
     const rows = [];
     const matches = row => matchesFilters(row,f) && matcher.score(row) >= 0;
-    if (scope === 'bookmarks' || scope === 'all') {
+    if (input.bookmarkSuggestions !== false && (scope === 'bookmarks' || scope === 'all')) {
       for (const row of bookmarks) {
         if ((!input.folder || row.folder === input.folder) && matches(row)) rows.push(row);
       }
@@ -534,7 +534,7 @@ export function createSuggestionReader(db = archive) {
       for (const row of tabs) if (matches(row)) rows.push(row);
     }
     let truncated = false;
-    if (scope === 'all' || scope === 'history') {
+    if (input.historySuggestions !== false && (scope === 'all' || scope === 'history')) {
       const state = await db.stats();
       if (deleted !== state.deletionVersion) {
         read = cachedReader(db);

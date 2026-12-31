@@ -62,7 +62,14 @@
 #smartSettings .web-toggle { margin: 13px 0 0; cursor: pointer; font-weight: 500 }
 #smartSettings .web-toggle:has(:disabled) { color: var(--muted); cursor: default }
 #smartSettings input[type=checkbox] { flex-shrink: 0 }
+#smartSettings input:disabled { cursor: default }
 #smartSettings .web-toggle + p { margin: 3px 0 0 24px }
+#smartSettings .smart-sources { margin-top: 12px; padding: 13px 15px; background: var(--soft); border-radius: 10px }
+#smartSourcesTitle { color: var(--deep) }
+#smartSourcesHint { margin-top: 3px }
+.smart-source-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 4px 12px; margin-top: 7px }
+#smartSettings .smart-source-grid .web-toggle { margin: 0; min-height: 30px }
+#smartSettings .smart-sources > .web-toggle { margin-top: 9px }
 #smartOptions > .line { margin-top: 12px }
 #suggestionLimit { width: 85px; height: 34px }
 #smartStatus { margin-top: 12px }

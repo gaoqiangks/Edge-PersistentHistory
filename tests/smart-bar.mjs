@@ -28,6 +28,8 @@ try {
       {url:home,title:'Outlook · 邮箱首页',time:now-1000},
       {url:home,title:'Outlook · 旧标题',time:now-2000},
       {url:mail,title:'Outlook · 邮件资料',time:now-3000},
+      {url:'https://papers.test/1',title:'Mean curvature',time:now-5000},
+      {url:'https://papers.test/2',title:'Geometry and mean curvature',time:now-6000},
       {url:'javascript:alert(1)',title:'Out 不可打开',time:now-4000}
     ]);
     await chrome.bookmarks.create({title:'Out 收藏资料',url:saved});
@@ -36,6 +38,13 @@ try {
   const items=page.locator('#suggestionList .smart-item');
   const byUrl=url=>items.and(page.locator('[data-url="'+url+'"]'));
   const active=page.locator('#suggestionList .smart-item[aria-selected=true]');
+  async function firstSelected(kind){
+    await active.waitFor();
+    assert.equal(await active.getAttribute('data-index'),'0');
+    assert.equal(await active.getAttribute('data-kind'),kind);
+    assert.equal(await input.getAttribute('aria-activedescendant'),await active.getAttribute('id'));
+    assert.ok(await input.evaluate(el=>el===document.activeElement));
+  }
   async function reopen(){
     await page.reload();
     await page.waitForSelector('#app:visible');
@@ -62,6 +71,28 @@ try {
     await byUrl(mail).waitFor();
     await byUrl(saved).waitFor();
   };
+  // Send plain Enter to a stubbed new tab, never a real webpage.
+  await page.evaluate(()=>localStorage.setItem('archive-web-search',JSON.stringify({
+    enabled:true,engine:'default',target:'new',template:''
+  })));
+  await reopen();
+  await page.click('[data-mode="exact"]');
+  await input.fill('mean');
+  await firstSelected('history');
+  const top=await active.getAttribute('data-url');
+  assert.equal(top,'https://papers.test/1');
+  await input.press('ArrowDown');
+  assert.equal(await active.getAttribute('data-index'),'1');
+  await page.waitForSelector('#results a.record[href="'+top+'"] .matched');
+  assert.equal(await active.getAttribute('data-index'),'1');
+  await input.fill('mean cur');
+  await firstSelected('history');
+  await input.press('Enter');
+  await page.waitForFunction(()=>window.testActions.tabs.length===1);
+  await noWebActions([top]);
+  assert.equal(await input.getAttribute('aria-activedescendant'),null);
+  await page.evaluate(()=>localStorage.removeItem('archive-web-search'));
+  console.log('PASS default first title match, arrow navigation through delayed refresh, new query reset and plain Enter');
   await reopen();
   await input.focus();
   await input.evaluate(el=>{
@@ -78,6 +109,7 @@ try {
     el.dispatchEvent(new CompositionEvent('compositionend',{data:'邮件'}));
   });
   await byUrl(mail).waitFor();
+  await firstSelected('history');
   await input.press('Shift+Enter');
   await panel.waitFor({state:'hidden'});
   await page.waitForSelector('#results a.record[href="'+mail+'"] .matched');
@@ -114,6 +146,7 @@ try {
   await byUrl(home).waitFor({state:'hidden'});
   await byUrl(saved).waitFor();
   assert.equal(await byUrl(saved).getAttribute('data-kind'),'bookmark');
+  await firstSelected('bookmark');
   await filter('history').click();
   await byUrl(home).waitFor();
   await byUrl(saved).waitFor({state:'hidden'});
@@ -135,10 +168,55 @@ try {
   await noWebActions([first]);
   console.log('PASS temporary source filters, Tab, configurable navigation keys and explicit new-tab activation');
 
+  const toggle=async(id,on)=>{
+    await page.locator('#'+id).setChecked(on);
+    await page.waitForFunction(([id,on])=>{
+      const box=document.getElementById(id);
+      return box.checked===on && !box.disabled;
+    },[id,on]);
+  };
+  const setSources=async changes=>{
+    await page.click('#settings');
+    for(const [id,on] of Object.entries(changes)) await toggle(id,on);
+    await page.click('#preferences footer [data-close]');
+  };
+  await setSources({historySuggestions:false,webSuggestions:false});
+  await reopen();
+  await input.pressSequentially('out');
+  await firstSelected('bookmark');
+  assert.equal(await input.inputValue(),'out');
+  assert.equal(await items.count(),1);
+  assert.ok(await filter('history').isHidden());
+  await page.waitForSelector('#results a.record[href="'+home+'"] .matched');
+  await input.fill('docs.test');
+  await firstSelected('address');
+  await setSources({bookmarkSuggestions:false,historySuggestions:true,addressSuggestions:false});
+  assert.ok(await page.isDisabled('#inlineEnabled') && await page.isChecked('#inlineEnabled'));
+  await input.fill('');
+  await input.pressSequentially('out');
+  await firstSelected('history');
+  assert.equal(await input.inputValue(),'out');
+  assert.ok(await filter('bookmarks').isHidden());
+  assert.equal(await byUrl(saved).count(),0);
+  await page.waitForSelector('#results a.record[href="'+saved+'"] .matched');
+  await setSources({historySuggestions:false,webSuggestions:true});
+  await input.fill('mean');
+  await firstSelected('web');
+  assert.equal(await items.count(),1);
+  await setSources({webSuggestions:false});
+  await input.fill('out');
+  await page.waitForSelector('#results a.record[href="'+home+'"] .matched');
+  assert.ok(await panel.isHidden());
+  await noWebActions();
+  await setSources({historySuggestions:true,bookmarkSuggestions:true,addressSuggestions:true,webSuggestions:true});
+  assert.ok(await page.isEnabled('#inlineEnabled') && await page.isChecked('#inlineEnabled'));
+  console.log('PASS source switches persist, control completions and filters independently, never hide full results');
+
   await typeOut();
   await page.click('#smartSettingsLink');
   await page.waitForSelector('#smartSettings:visible');
   for(const [id,checked] of Object.entries({smartMode:true,inlineEnabled:true,preferTab:true,
+    historySuggestions:true,bookmarkSuggestions:true,webSuggestions:true,addressSuggestions:true,
     tabSearch:false,remoteSuggestions:false})){
     assert.equal(await page.isChecked('#'+id),checked,id);
   }
@@ -166,4 +244,32 @@ try {
   assert.equal(await input.inputValue(),'out');
   await noWebActions();
   console.log('PASS persisted smart bar settings, suggestion cap, inline opt-out and ordinary list mode');
+
+  // Keep both optional permissions ungranted. Simulate allowed APIs only in
+  // this offline page, with no requests to the provider or real browser tabs.
+  await page.evaluate(async()=>{
+    chrome.permissions.contains=async()=>true;
+    chrome.tabs.query=async()=>[{id:8,windowId:4,url:'https://open.test/',title:'Mean value'}];
+    window.fetch=async url=>{
+      const text=new URL(url).searchParams.get('q');
+      return new Response(JSON.stringify([text,[text+' example']]));
+    };
+    await chrome.storage.local.set({smartMode:true,suggestionLimit:10,tabSearch:true,
+      remoteSuggestions:true,webSuggestions:false,historySuggestions:false,bookmarkSuggestions:false});
+  });
+  await page.waitForSelector('#remoteSuggestions:checked',{state:'attached'});
+  await input.fill('mean');
+  await firstSelected('tab');
+  await items.and(page.locator('[data-kind=remote]')).waitFor();
+  await firstSelected('tab');
+  assert.equal(await items.count(),2);
+  assert.ok(await filter('history').isHidden() && await filter('bookmarks').isHidden());
+  await page.evaluate(()=>chrome.storage.local.set({tabSearch:false}));
+  await panel.waitFor({state:'hidden'});
+  await input.fill('mean value');
+  await firstSelected('remote');
+  assert.equal(await items.count(),1);
+  assert.ok(await filter('tabs').isHidden());
+  assert.deepEqual(external,[]);
+  console.log('PASS optional tabs and asynchronous suggestions work independently of local sources and the search row');
 } finally { await ctx.close(); }

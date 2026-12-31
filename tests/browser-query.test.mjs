@@ -1,6 +1,6 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
-import {createQuery} from '../extension/query.js';
+import {createQuery,createSuggestionReader} from '../extension/query.js';
 
 function row(seq, title, url, time=seq, device='台式机') {
   const id = seq.toString(16).padStart(64,'0');
@@ -52,6 +52,32 @@ function fixture() {
   ]);
 }
 const marked=(row,field)=>(row.highlights[field]??[]).map(([at,n])=>row[field].slice(at,at+n)).join('');
+
+test('suggestion source switches skip disabled data even in explicit scopes and leave full search intact',async()=>{
+  const url='https://papers.test/notes';
+  const visit=row(1,'Geometry notes',url);
+  const bookmark={...visit,kind:'bookmark',title:'Geometry bookmark'};
+  const tab={...visit,kind:'tab',tabId:3};
+  const {db,ids}=store([visit]);
+  const read=createSuggestionReader(db);
+  const query={scope:'all',mode:'exact',q:'Geometry',tabs:[tab]};
+  const candidates=async (options,bookmarks=[bookmark])=>
+    (await read({...query,...options},bookmarks,()=>false)).rows;
+  const off={historySuggestions:false,bookmarkSuggestions:false};
+  const unavailable={ [Symbol.iterator](){assert.fail('disabled bookmarks were read');} };
+  const stats=db.stats;
+  db.stats=()=>assert.fail('disabled history was read');
+  assert.deepEqual(await candidates(off,unavailable),[tab]);
+  for (const scope of ['history','bookmarks']) {
+    assert.deepEqual(await candidates({...off,scope},unavailable),[]);
+  }
+  assert.deepEqual(await candidates({historySuggestions:false}),[bookmark,tab]);
+  db.stats=stats;
+  assert.deepEqual(await candidates({bookmarkSuggestions:false},unavailable),[tab,visit]);
+  assert.deepEqual(await candidates({}),[bookmark,tab,visit]);
+  assert.deepEqual(await candidates(off),[tab]);
+  assert.deepEqual(await ids({...query,...off}),[1]);
+});
 
 test('whole-word mode needs each token intact but does not require word boundaries',async()=>{
   const {ids,all}=store([row(1,'this is a test','https://demo.org/x')]);

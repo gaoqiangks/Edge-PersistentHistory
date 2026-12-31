@@ -44,7 +44,7 @@ export function bindSmartBar({client,web,shortcuts,filters,showPreferences,notif
   const input = $('search'), panel = $('smartPanel'), list = $('suggestionList');
   const note = $('suggestionNote'), tools = panel.parentElement;
   let generation = 0, localTimer, remoteTimer, controller, suffix;
-  let rows = [], remote = [], items = [], current = -1, scope = 'all';
+  let rows = [], remote = [], items = [], manualIndex = -1, scope = 'all';
   let original = '', address = '', auto = '', truncated = false;
   const dismissed = new Set();
   const {prefs,ready} = bindSmartSettings(close);
@@ -68,16 +68,18 @@ export function bindSmartBar({client,web,shortcuts,filters,showPreferences,notif
     controller?.abort();
     controller = null;
     revert();
-    current = -1;
+    manualIndex = -1;
     items = []; rows = []; remote = [];
     original = auto = address = '';
     truncated = false;
     dismissed.clear();
+    const wasOpen = !panel.hidden;
     panel.hidden = true;
     list.replaceChildren();
     input.setAttribute('aria-expanded','false');
     input.setAttribute('aria-controls','results');
     input.removeAttribute('aria-activedescendant');
+    if (wasOpen) web.paint();
   }
   function sizePanel() {
     if (panel.hidden) return;
@@ -85,8 +87,14 @@ export function bindSmartBar({client,web,shortcuts,filters,showPreferences,notif
     panel.style.top = (bottom-tools.getBoundingClientRect().top+5)+'px';
     panel.style.setProperty('--available',Math.max(110,innerHeight-bottom-18)+'px');
   }
-  function highlight(index) {
-    current = index;
+  // The automatic first choice follows new results. Only explicit navigation
+  // freezes the list against late local matches or network suggestions.
+  function activeIndex() {
+    if (manualIndex >= 0) return manualIndex;
+    return items.length && web.enabled && address !== null ? 0 : -1;
+  }
+  function highlight() {
+    const index = activeIndex();
     for (const [i,node] of Array.from(list.children).entries()) {
       node.setAttribute('aria-selected',String(i === index));
     }
@@ -98,6 +106,7 @@ export function bindSmartBar({client,web,shortcuts,filters,showPreferences,notif
         list.scrollTop = active.offsetTop+active.offsetHeight-list.clientHeight;
       }
     } else input.removeAttribute('aria-activedescendant');
+    web.paint();
   }
   function renderItem(item,index) {
     const node = document.createElement('div');
@@ -143,36 +152,48 @@ export function bindSmartBar({client,web,shortcuts,filters,showPreferences,notif
     if (item.kind !== 'web') node.append(action('square dismiss-item','从本次建议中隐藏',icon('close')));
     return node;
   }
+  function sourceEnabled(source) {
+    if (source === 'history') return prefs.historySuggestions;
+    if (source === 'bookmarks') return prefs.bookmarkSuggestions;
+    if (source === 'tabs') return prefs.tabSearch;
+    return true;
+  }
   function render() {
     const limit = prefs.suggestionLimit;
     const entries = rows.filter(r=>!dismissed.has(r.url));
-    const direct = (scope === 'all' && web.enabled) ? address || auto : '';
+    const direct = (scope === 'all' && web.enabled && prefs.addressSuggestions) ? address || auto : '';
     if (direct && !dismissed.has(direct)) {
       const found = entries.findIndex(r=>r.url===direct);
       if (found >= 0) entries.unshift(...entries.splice(found,1));
       else entries.unshift({kind:'address',url:direct,title:address ? original : new URL(direct).host});
     }
     if (scope === 'all' && web.enabled && address !== null) {
-      const searches = [{kind:'web',text:original}];
+      // Hiding direct URLs must not turn a typed URL into an automatic web search.
+      const searches = prefs.webSuggestions && (!address || direct) ? [{kind:'web',text:original}] : [];
       for (const text of remote) if (!dismissed.has(text)) searches.push({kind:'remote',text});
       const slot = Math.min(entries.length,2,limit);
       entries.splice(slot,0,...searches.slice(0,Math.min(3,limit-slot)));
     }
+    const pinned = items[manualIndex];
     items = entries.slice(0,limit);
+    if (!items.length && !truncated && panel.hidden && scope === 'all') return;
+    if (pinned) {
+      manualIndex = items.findIndex(item => item.kind === pinned.kind &&
+        (item.url || item.text) === (pinned.url || pinned.text));
+    }
     list.replaceChildren(...items.map(renderItem));
     for (const button of $('smartFooter').querySelectorAll('[data-source]')) {
+      button.hidden = !sourceEnabled(button.dataset.source);
       button.setAttribute('aria-pressed',String(scope === button.dataset.source));
     }
     note.hidden = !!items.length;
-    note.textContent = scope === 'tabs' && !prefs.tabSearch
-      ? '在右侧设置中开启“搜索已打开的标签页”后即可使用。' : '没有匹配建议，可切换筛选范围。';
+    note.textContent = '没有匹配建议。';
     panel.hidden = false;
     input.setAttribute('aria-expanded','true');
     input.setAttribute('aria-controls',list.id);
     sizePanel();
     list.scrollTop = 0;
-    highlight(-1);
-    if (direct && items[0]?.url === direct) list.firstElementChild.setAttribute('aria-selected','true');
+    highlight();
   }
   function complete() {
     if (input.selectionStart !== original.length || input.selectionEnd !== original.length) return;
@@ -189,20 +210,28 @@ export function bindSmartBar({client,web,shortcuts,filters,showPreferences,notif
     close();
     if (!prefs.smartMode || document.activeElement !== input || !text.trim() || text.length > 2048) return;
     scope = source || query.scope || 'all';
+    if (!sourceEnabled(scope)) return;
+    const {historySuggestions,bookmarkSuggestions,tabSearch} = prefs;
+    const local = historySuggestions || bookmarkSuggestions || tabSearch;
+    if (!local && !(web.enabled && (prefs.addressSuggestions || prefs.webSuggestions || prefs.remoteSuggestions))) return;
     original = text;
     address = addressForInput(text);
     const request = generation;
     const valid = () => request === generation && document.activeElement === input && value() === text;
     const max = prefs.suggestionLimit;
+    let localReady = false;
     localTimer = setTimeout(async()=>{
       try {
-        const tabs = prefs.tabSearch ? await listOpenTabs() : [];
+        const tabs = tabSearch ? await listOpenTabs() : [];
         if (!valid()) return;
-        const result = await (await client).suggest({...query,op:'suggest',scope,tabs,limit:max+6});
+        const result = local ? await (await client).suggest({
+          ...query,op:'suggest',scope,tabs,historySuggestions,bookmarkSuggestions,limit:max+6
+        }) : {rows:[]};
         if (!valid()) return;
         rows = result.rows;
         truncated = !!result.truncated;
-        if (allowCompletion && prefs.inlineEnabled && web.enabled && scope === 'all' &&
+        localReady = true;
+        if (allowCompletion && prefs.addressSuggestions && prefs.inlineEnabled && web.enabled && scope === 'all' &&
             query.mode !== 'regex' && !query.clauses && address === '') complete();
         render();
       } catch {
@@ -214,11 +243,11 @@ export function bindSmartBar({client,web,shortcuts,filters,showPreferences,notif
       controller = new AbortController();
       const {signal} = controller;
       remoteTimer = setTimeout(async()=>{
-        if (!valid() || suffix || current >= 0) return;
+        if (!valid() || suffix || manualIndex >= 0) return;
         const terms = await fetchSuggestions(text,signal);
-        if (!valid() || current >= 0 || !terms.length) return;
+        if (!valid() || suffix || manualIndex >= 0 || !terms.length) return;
         remote = terms;
-        if (!panel.hidden) render();
+        if (localReady) render();
       },420);
     }
   }
@@ -259,19 +288,20 @@ export function bindSmartBar({client,web,shortcuts,filters,showPreferences,notif
     const first = plain && event.key === 'Tab';
     const direction = shortcuts.direction(event);
     if (!panel.hidden && items.length && (first || direction)) {
-      if (first && (current === 0 || !items.some(item=>item.url))) {
+      if (first && (manualIndex === 0 || !items.some(item=>item.url))) {
         close();
         return 'traverse';
       }
       revert();
       controller?.abort();
-      const index = first ? items.findIndex(item=>item.url) :
+      const current = activeIndex();
+      manualIndex = first ? items.findIndex(item=>item.url) :
         current < 0 ? (direction>0 ? 0 : items.length-1) : (current+direction+items.length)%items.length;
-      highlight(index);
+      highlight();
       return true;
     }
     if (event.key === 'Enter' && !event.shiftKey && !event.altKey && !panel.hidden) {
-      const item = items[current] || ((auto || address) && items.find(row=>row.url===(auto || address)));
+      const item = items[activeIndex()];
       if (item) {
         if (!event.repeat) activate(item,event.ctrlKey || event.metaKey);
         return true;
@@ -337,9 +367,10 @@ export function bindSmartBar({client,web,shortcuts,filters,showPreferences,notif
       start(null,!!event?.inputType?.startsWith('insert') && event.inputType !== 'insertFromPaste');
     },
     addResults(query,more) {
-      if (!truncated || panel.hidden || current >= 0 || scope !== query.scope ||
+      if (!truncated || panel.hidden || manualIndex >= 0 || scope !== query.scope ||
           query.q !== original.trimEnd() || rows.length >= prefs.suggestionLimit) return;
-      const missing = more.filter(row=>!rows.some(hit=>hit.url===row.url));
+      const missing = more.filter(row=>(row.kind === 'bookmark' ? prefs.bookmarkSuggestions : prefs.historySuggestions)
+        && !rows.some(hit=>hit.url===row.url));
       if (!missing.length) return;
       rows.push(...rankSuggestions(missing,query.q,{...query,limit:prefs.suggestionLimit-rows.length}));
       render();
