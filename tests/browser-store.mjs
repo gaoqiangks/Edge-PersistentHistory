@@ -65,6 +65,12 @@ async function verifyDelete(page) {
   await waitForCount(8);
   for(const width of [360,1280]){
     await page.setViewportSize({width,height:850});
+    // Resizing delivers a matchMedia change asynchronously. Measure the
+    // selection only once the expected sidebar state is actually visible.
+    const narrow=width<=840;
+    await page.waitForSelector(narrow?'#navOpen:visible':'#sidebar:visible');
+    assert.equal(await page.isVisible('#mobileScopes'),narrow);
+    assert.equal(await page.isVisible('#sidebar'),!narrow);
     assert.ok(await page.isHidden('#bulk'));
     const y=await firstY();
     assert.ok(await page.isDisabled('#deleteSelected'));
