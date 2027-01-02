@@ -193,6 +193,7 @@ test('manifest identity, least privileges and isolated opt-in Edge mutations',()
   assert.doesNotMatch(watcher,/chrome\.(history|storage|tabs|action)|\bfetch\s*\(|XMLHttpRequest/);
   assert.equal(m.host_permissions,undefined);
   assert.deepEqual(m.chrome_url_overrides,{newtab:'newtab.html'});
+  assert.equal(m.options_page,'settings.html');
   assert.deepEqual(m.optional_permissions,['tabs']);
   assert.deepEqual(m.optional_host_permissions,['https://duckduckgo.com/*']);
   assert.match(m.content_security_policy.extension_pages,/connect-src https:\/\/duckduckgo\.com\/ac\/;/);
@@ -206,10 +207,12 @@ test('manifest identity, least privileges and isolated opt-in Edge mutations',()
   for (const file of readdirSync(dir).filter(f=>f.endsWith('.js') && f!=='native-delete.js')) {
     assert.doesNotMatch(readFileSync(new URL(file,dir),'utf8'),/\bhistory\.deleteRange\b|\bbookmarks\.remove\b/);
   }
-  // Only an explicit selection in the omnibox may navigate the current tab.
+  // Outside the omnibox only allow activation of an existing tab, never navigation.
   for (const file of readdirSync(dir).filter(f=>f.endsWith('.js') && f!=='omnibox.js')) {
     const code=readFileSync(new URL(file,dir),'utf8');
-    assert.doesNotMatch(file==='smart-tabs.js' ? code.replace('api.tabs.update(item.tabId,{active:true})','') : code,/\btabs\.update\b/);
+    const focusOnly = file==='smart-tabs.js' ? 'api.tabs.update(item.tabId,{active:true})' :
+      file==='background.js' ? 'chrome.tabs.update(tabId,{active:true})' : '';
+    assert.doesNotMatch(code.replace(focusOnly,''),/\btabs\.update\b/);
   }
   const calls=[...src.matchAll(/chrome\.history\.(\w+)/g)].map(m=>m[1]);
   assert.deepEqual([...new Set(calls)].sort(),['getVisits','onVisited','search']);

@@ -38,19 +38,76 @@ function readSettings() {
   return {...defaults,enabled:false};
 }
 
+function persist(next) {
+  try { localStorage.setItem(key,JSON.stringify(next)); }
+  catch { throw new Error('无法保存网络搜索设置，请检查本地存储。'); }
+}
+
+export function bindWebSettings(showSection) {
+  const $ = id => document.getElementById(id);
+  const enabled = $('webEnabled'), engine = $('webEngine'), target = $('webTarget'), template = $('webTemplate');
+  for (const [id,provider] of Object.entries(engines)) engine.add(new Option(provider.label,id));
+  template.placeholder = engines.google.template;
+  $('webSettings').hidden = false;
+  let settings = readSettings(), editing = false;
+  function showFields() {
+    $('webOptions').hidden = !enabled.checked;
+    const custom = enabled.checked && engine.value === 'custom';
+    $('customEngine').hidden = !custom;
+    template.disabled = !custom;
+    template.setCustomValidity('');
+  }
+  function openSettings() {
+    editing = false;
+    enabled.checked = settings.enabled;
+    engine.value = settings.engine;
+    target.value = settings.target;
+    template.value = settings.template;
+    showFields();
+  }
+  function draft() {
+    if (!editing) return settings;
+    if (!enabled.checked) return {...settings,enabled:false};
+    const next = {enabled:true,engine:engine.value,target:target.value,template:template.value.trim()};
+    if (next.engine === 'custom') {
+      try { searchUrl(next.template,'test'); }
+      catch (error) {
+        template.setCustomValidity(error.message);
+        showSection('search');
+        template.reportValidity();
+        return null;
+      }
+    } else next.template = settings.template;
+    return next;
+  }
+  $('webSettings').addEventListener('input', () => { editing = true; });
+  enabled.onchange = engine.onchange = showFields;
+  template.oninput = () => template.setCustomValidity('');
+  window.addEventListener('storage',event => {
+    if (event.key !== key && event.key !== null) return;
+    settings = readSettings();
+    if (!editing) openSettings();
+  });
+  openSettings();
+  return {draft, persist(next) {
+    if (editing) persist(next);
+  }, custom() {
+    editing = true;
+    engine.value = 'custom';
+    showFields();
+    template.focus();
+  }};
+}
+
 export function bindWebSearch({notify, showPreferences, shortcuts}) {
   const $ = id => document.getElementById(id);
   const search = $('search'), quick = $('quickEngine'), submit = $('webSubmit');
-  const enabled = $('webEnabled'), engine = $('webEngine'), target = $('webTarget'), template = $('webTemplate');
   const hint = $('webHint');
   for (const [id,provider] of Object.entries(engines)) {
     quick.add(new Option(provider.label,id));
-    engine.add(new Option(provider.label,id));
   }
-  template.placeholder = engines.google.template;
-  $('webSettings').hidden = $('webHelp').hidden = false;
+  $('webHelp').hidden = false;
   let settings = readSettings();
-  let editing = false;
   function paint() {
     quick.value = settings.engine;
     $('webActions').hidden = !settings.enabled;
@@ -85,65 +142,22 @@ export function bindWebSearch({notify, showPreferences, shortcuts}) {
     try { return searchUrl(value,'test').hostname; }
     catch { return '自定义引擎'; }
   }
-  function persist(next) {
-    if (settings === next) return;
-    try { localStorage.setItem(key,JSON.stringify(next)); }
-    catch { throw new Error('无法保存网络搜索设置，请检查本地存储。'); }
-    settings = next;
-    paint();
-  }
-  function showFields() {
-    $('webOptions').hidden = !enabled.checked;
-    const custom = enabled.checked && engine.value === 'custom';
-    $('customEngine').hidden = !custom;
-    template.disabled = !custom;
-    template.setCustomValidity('');
-  }
-  function openSettings() {
-    editing = false;
-    enabled.checked = settings.enabled;
-    engine.value = settings.engine;
-    target.value = settings.target;
-    template.value = settings.template;
-    showFields();
-  }
-  function draft() {
-    if (!editing) return settings;
-    if (!enabled.checked) return {...settings,enabled:false};
-    const next = {enabled:true,engine:engine.value,target:target.value,template:template.value.trim()};
-    if (next.engine === 'custom') {
-      try { searchUrl(next.template,'test'); }
-      catch (error) {
-        template.setCustomValidity(error.message);
-        template.reportValidity();
-        return null;
-      }
-    } else next.template = settings.template;
-    return next;
-  }
-  $('webSettings').addEventListener('input', () => { editing = true; });
-  enabled.onchange = engine.onchange = showFields;
-  template.oninput = () => template.setCustomValidity('');
   quick.onchange = () => {
     const id = quick.value;
     quick.value = settings.engine;
-    if (id === 'custom' && !settings.template) {
-      showPreferences();
-      editing = true;
-      engine.value = 'custom';
-      showFields();
-      template.focus();
-      return;
-    }
-    try { persist({...settings,engine:id}); }
-    catch (error) { notify(error.message,true); }
+    if (id === 'custom' && !settings.template) return showPreferences('custom');
+    try {
+      const next = {...settings,engine:id};
+      persist(next);
+      settings = next;
+      paint();
+    } catch (error) { notify(error.message,true); }
     search.focus({preventScroll:true});
   };
-  window.addEventListener('storage',event => {
+  window.addEventListener('storage', event => {
     if (event.key !== key && event.key !== null) return;
     settings = readSettings();
     paint();
-    if (!$('preferences').open || !editing) openSettings();
   });
 
   async function openUrl(url, newTab) {
@@ -182,6 +196,6 @@ export function bindWebSearch({notify, showPreferences, shortcuts}) {
       return settings.engine === 'default' ? 'Edge 默认引擎' :
         settings.engine === 'custom' ? customLabel(settings.template) : engines[settings.engine].label;
     },
-    run,openUrl,paint,openSettings,draft,persist
+    run,openUrl,paint
   };
 }

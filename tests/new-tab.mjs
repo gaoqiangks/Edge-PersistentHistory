@@ -1,7 +1,7 @@
 // Use only the verified shipping ZIP and a disposable Edge profile. Playwright
 // can check the loaded document, but not what the browser's address bar shows.
 import assert from 'node:assert/strict';
-import {desktop,openLibraryTab} from './desktop.mjs';
+import {desktop,openLibraryTab,openSettings,closeSettings} from './desktop.mjs';
 import {setTimeout as pause} from 'node:timers/promises';
 
 const {launch} = desktop('newtab');
@@ -38,7 +38,7 @@ async function create(ctx, sw, {url,focus='search'}={}) {
     await page.waitForURL(target,{waitUntil:'commit'});
     await page.waitForSelector('#app:visible');
     assert.equal(page.url(),target);
-    assert.equal(await page.inputValue('#newTabFocus'),focus);
+    assert.equal(await page.evaluate(()=>localStorage.getItem('new-tab-priority') || 'search'),focus);
     if (focus==='search') await page.waitForSelector('#search:focus');
     assert.equal(await page.title(),'Edge历史与书签');
     assert.equal(await page.evaluate(async()=> (await chrome.tabs.getCurrent()).id),id);
@@ -60,7 +60,10 @@ async function checkDefault(ctx, sw, expected, defaultMode, focus='search') {
   assert.equal(await page.locator('#openNewTab').count(),0);
   assert.ok(!await page.evaluate(async()=> (await chrome.permissions.getAll()).permissions.includes('tabs')));
   assert.equal(await mode(page),defaultMode);
-  assert.equal(await page.inputValue('#defaultSearchMode'),defaultMode);
+  const prefs=await openSettings(page);
+  assert.equal(await prefs.inputValue('#defaultSearchMode'),defaultMode);
+  assert.equal(await prefs.inputValue('#newTabFocus'),focus);
+  await closeSettings(prefs);
   assert.equal(await page.inputValue('#search'),'');
   await page.fill('#search',sample.title);
   await page.press('#search','Shift+Enter');
@@ -83,9 +86,9 @@ async function checkDefault(ctx, sw, expected, defaultMode, focus='search') {
 
 async function changeFocus(page, focus) {
   const before = page.url();
-  await page.click('#settings');
-  await page.selectOption('#newTabFocus',focus);
-  await page.click('#preferences footer [data-close]');
+  const prefs=await openSettings(page);
+  await prefs.selectOption('#newTabFocus',focus);
+  await closeSettings(prefs);
   assert.equal(await page.evaluate(()=>localStorage.getItem('new-tab-priority')),focus);
   assert.equal(page.url(),before,'Changing the preference must not navigate the current page');
 }
@@ -119,16 +122,18 @@ try {
   });
   const next = await create(ctx,sw);
   assert.equal(await mode(next),'exact');
-  assert.equal(await next.inputValue('#defaultSearchMode'),'exact');
+  let prefs=await openSettings(next);
+  assert.equal(await prefs.inputValue('#defaultSearchMode'),'exact');
+  await closeSettings(prefs);
   await next.fill('#search','标签');
   await next.press('#search','Shift+Enter');
   await next.click('#refine');
   await next.fill('#search','^原生');
   await next.press('#search','Shift+Enter');
   await next.waitForSelector('#empty:visible');
-  await next.click('#settings');
-  await next.selectOption('#defaultSearchMode','regex');
-  await next.click('#preferences footer [data-close]');
+  prefs=await openSettings(next);
+  await prefs.selectOption('#defaultSearchMode','regex');
+  await closeSettings(prefs);
   await next.waitForSelector('.entry .matched');
   assert.equal(await mode(next),'regex');
   assert.equal(await next.inputValue('#search'),'^原生');
@@ -136,19 +141,21 @@ try {
   assert.equal(await next.evaluate(()=>localStorage.getItem('archive-default-search-mode')),'regex');
 
   // Other open pages synchronize the setting, not their current query or mode.
-  await first.waitForFunction(()=>document.querySelector('#defaultSearchMode').value==='regex',null,{polling:80});
+  await first.waitForFunction(()=>localStorage.getItem('archive-default-search-mode')==='regex',null,{polling:80});
   assert.equal(await mode(first),'fuzzy');
   assert.equal(await first.inputValue('#search'),sample.title);
   await next.click('#modes [data-mode=exact]');
   assert.equal(await mode(next),'exact');
-  assert.equal(await next.inputValue('#defaultSearchMode'),'regex');
+  prefs=await openSettings(next);
+  assert.equal(await prefs.inputValue('#defaultSearchMode'),'regex');
+  await closeSettings(prefs);
   const fresh = await create(ctx,sw);
   assert.equal(await mode(fresh),'regex');
   assert.equal(await fresh.inputValue('#search'),'');
   console.log('PASS legacy mode fallback, immediate default change, preserved refinement and per-tab mode');
 
   await changeFocus(fresh,'address');
-  await next.waitForFunction(()=>document.querySelector('#newTabFocus').value==='address',null,{polling:80});
+  await next.waitForFunction(()=>localStorage.getItem('new-tab-priority')==='address',null,{polling:80});
   assert.equal(next.url(),target);
   assert.equal(await next.inputValue('#search'),'^原生');
   assert.equal(await mode(next),'exact');
@@ -156,7 +163,9 @@ try {
   await idle(address);
   assert.equal(await mode(address),'regex');
   const explicit = await openLibraryTab(ctx,sw);
-  assert.equal(await explicit.inputValue('#newTabFocus'),'address');
+  prefs=await openSettings(explicit);
+  assert.equal(await prefs.inputValue('#newTabFocus'),'address');
+  await closeSettings(prefs);
   console.log('PASS focus preference syncs without changing open tabs or the toolbar destination');
 
   await ctx.close();

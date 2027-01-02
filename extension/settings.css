@@ -1,0 +1,138 @@
+/* An independent page, with the same control palette as the library. */
+:root {
+  --settings-canvas: #f5f8f8;
+  --settings-width: 790px;
+  --settings-pad: clamp(26px, 5vw, 80px);
+  background: var(--settings-canvas);
+  scroll-padding-bottom: 98px;
+}
+:root[data-theme=dark] { --settings-canvas: var(--surface) }
+#boot:has(+ #preferences:not([hidden])) { display: none }
+#preferences {
+  width: 100%; min-height: 100dvh;
+  display: grid; grid-template-columns: var(--rail) minmax(0, 1fr);
+}
+.settings-rail {
+  position: sticky; top: 0; align-self: start; height: 100dvh; overflow-y: auto;
+  padding: 34px 18px 24px; background: var(--panel);
+  border-right: 1px solid var(--border);
+}
+.settings-rail .brand { padding: 0 8px; font-size: 18px; gap: 10px; white-space: nowrap }
+#prefsTitle {
+  font-size: 13px; font-weight: 600; letter-spacing: .06em;
+  color: var(--muted); margin: 36px 13px 13px;
+}
+.settings-rail nav { gap: 5px }
+.settings-rail button { transition: none }
+.settings-rail button[aria-current=page],
+.settings-rail button[aria-current=page]:hover {
+  color: var(--deep); background: var(--tint); font-weight: 600;
+}
+.settings-rail button[aria-current=page] .icon { color: inherit }
+#preferences main { min-width: 0; padding: 0 var(--settings-pad) }
+#preferencesForm {
+  max-width: var(--settings-width); max-height: none;
+  margin: 0 auto; padding-top: clamp(27px, 5vh, 56px);
+}
+.section-heading {
+  display: flex; gap: 5px 20px; align-items: baseline;
+  justify-content: space-between; flex-wrap: wrap; margin-bottom: 8px;
+}
+.section-heading h2 { font-size: 26px; line-height: 1.3 }
+.section-heading h2:focus, #smartSourcesTitle:focus { outline: none }
+#preferences [data-panel] {
+  display: grid; grid-template-columns: minmax(0, 1fr); gap: 14px;
+  padding-bottom: 22px;
+}
+#preferences [data-panel] > :not(.section-heading) {
+  margin: 0; padding: 22px 25px;
+  background: var(--panel); border: 1px solid var(--border); border-radius: 13px;
+}
+#preferences .line { margin-bottom: 8px; flex-wrap: wrap }
+#preferences .line label { margin-bottom: 0 }
+#preferences .line .text-action, #preferences #highlightReset { margin-right: 0; padding-right: 0 }
+#preferences .hint:not(:empty) { margin-top: 5px }
+#preferences .web-toggle { cursor: pointer }
+#preferences .web-toggle input { flex-shrink: 0 }
+#preferences .web-toggle + p { margin-left: 24px }
+#preferences .settings-card > .web-toggle { margin-bottom: 0 }
+#preferences [data-panel] > .activity { background: var(--tint); border-color: transparent }
+#preferences .activity h3 { color: var(--deep); font-size: 16px }
+#preferences .activity .secondary { background: var(--panel) }
+#preferences .activity .secondary:hover { background: var(--hover) }
+#preferences #dateTimeSetting, #preferences .highlight-heading { margin: 0 }
+#preferences .highlight-options { margin-top: 7px }
+#preferences :is(input,select,textarea,button) { scroll-margin-block: 12px }
+#preferences #repeatSettings .merge-row {
+  border-top: 1px solid var(--line); padding-top: 16px; margin: 16px 0 0;
+}
+#preferences #smartSettings .line { margin: 0 }
+#smartSettings .smart-sources { padding: 18px 20px; margin: 16px 0 }
+#smartSettings #smartOptions { border-top: 1px solid var(--line); padding-top: 14px; margin-top: 14px }
+#smartStatus, #deleteSyncHint { border-top: 1px solid var(--line); padding-top: 12px }
+#preferences #smartStatus, #preferences #deleteSyncHint { margin-top: 18px }
+#panel-about .about-summary { margin: 20px 0; line-height: 1.8 }
+#panel-about a {
+  display: flex; align-items: center; gap: 12px; padding: 16px 2px;
+  border-top: 1px solid var(--line); text-decoration: none; color: var(--accent);
+}
+#panel-about a:hover { text-decoration: underline; text-underline-offset: 3px }
+#panel-about a .icon:last-child { margin-left: auto; width: 16px; height: 16px }
+#panel-about a:last-child { padding-bottom: 0 }
+#preferences footer {
+  position: sticky; bottom: 0; z-index: 1;
+  padding: 14px 0 18px; border-top-color: var(--border);
+  background: var(--settings-canvas);
+}
+#preferences footer button { min-width: 88px }
+#toast { bottom: 85px }
+@media (min-width: 880px) {
+  #panel-general .settings-card {
+    display: grid; grid-template-columns: 1fr 212px; column-gap: 36px;
+    align-items: start;
+  }
+  #panel-general label { margin: 0; font-size: 15px }
+  #panel-general select { grid-column: 2; grid-row: 1 / span 2; align-self: center }
+}
+@media (max-width: 1000px) {
+  #preferences { --rail: 214px; --settings-pad: 24px }
+  .settings-rail { padding-inline: 12px }
+  .settings-rail .brand { font-size: 16px; padding: 0 5px }
+}
+@media (max-width: 774px) {
+  #preferences { display: block }
+  .settings-rail {
+    position: static; height: auto; padding: 16px var(--settings-pad) 14px;
+    border-right: none; border-bottom: 1px solid var(--border);
+    display: grid; grid-template-columns: 1fr auto; align-items: center; gap: 14px;
+  }
+  .settings-rail .brand { padding: 0 }
+  .settings-rail .brand img { width: 26px; height: 26px }
+  #prefsTitle { margin: 0 }
+  .settings-rail nav { grid-column: 1 / -1; grid-template-columns: repeat(4, minmax(0, 1fr)) }
+  .settings-rail button { justify-content: center; padding: 0 3px; gap: 6px; height: 37px }
+  #preferencesForm { padding-top: 22px }
+  .section-heading h2 { font-size: 22px }
+  .section-heading { margin-bottom: 3px }
+  #preferences [data-panel] { gap: 12px; padding-bottom: 16px }
+  #preferences [data-panel] > :not(.section-heading) { padding: 17px }
+}
+@media (max-width: 535px) {
+  #preferences { --settings-pad: 13px }
+  .settings-rail nav { gap: 3px }
+  .settings-rail .icon { display: none }
+  .settings-rail button { font-size: 13px; white-space: normal; padding: 0; line-height: 1.25 }
+  #preferences .section-heading { display: block }
+  #preferences .section-heading .hint { display: block }
+  #smartSettings .smart-sources { padding: 12px; margin: 12px 0 }
+  #preferences #toolbarTone { min-width: 0 }
+  #preferences footer { padding: 10px 0 13px }
+}
+@media (max-width: 345px) {
+  #smartSettings .smart-source-grid { grid-template-columns: 1fr }
+  #preferences :is(.activity .line,.repeat-input,.tone-row) { flex-wrap: wrap }
+  #preferences .delay-row { gap: 6px }
+}
+@media (forced-colors: active) {
+  .settings-rail button[aria-current=page] { outline: 2px solid Highlight }
+}

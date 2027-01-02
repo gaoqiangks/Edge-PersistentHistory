@@ -1,7 +1,7 @@
 // All native mutations run only in the ZIP fixture's disposable, sync-disabled profile.
 import assert from 'node:assert/strict';
 import {setTimeout as pause} from 'node:timers/promises';
-import {desktop} from './desktop.mjs';
+import {desktop,openSettings,closeSettings} from './desktop.mjs';
 
 const {launch}=desktop('native-delete');
 const ctx=await launch();
@@ -46,12 +46,11 @@ try {
   const favorite=id=>page.locator('.entry[data-id="bookmark:'+id+'"]');
   const history=url=>page.locator('.entry[data-kind=history]').filter({has:page.locator('a.record[href="'+url+'"]')});
   async function configure(before,after) {
-    await page.click('#settings');
+    const prefs=await openSettings(page,'data');
     const controls=['#syncDeleteBookmarks','#syncDeleteHistory'];
-    assert.deepEqual(await Promise.all(controls.map(id=>page.isChecked(id))),before);
-    for (let i=0;i<controls.length;i++) await page.setChecked(controls[i],after[i]);
-    await page.click('#save');
-    await page.waitForSelector('#preferences',{state:'hidden'});
+    assert.deepEqual(await Promise.all(controls.map(id=>prefs.isChecked(id))),before);
+    for (let i=0;i<controls.length;i++) await prefs.setChecked(controls[i],after[i]);
+    await closeSettings(prefs,true);
     await page.reload();
     await page.fill('#search',host);
     await page.press('#search','Shift+Enter');
@@ -111,9 +110,9 @@ try {
   assert.deepEqual(await visits(local),untouched);
   assert.equal(await history(shared).count(),1);
   await configure([true,true],[false,false]);
-  await page.click('#settings');
-  assert.equal(await page.isChecked('#syncDeleteBookmarks'),false);
-  assert.equal(await page.isChecked('#syncDeleteHistory'),false);
+  let prefs=await openSettings(page,'data');
+  assert.equal(await prefs.isChecked('#syncDeleteBookmarks'),false);
+  assert.equal(await prefs.isChecked('#syncDeleteHistory'),false);
   console.log('PASS mixed deletion cancellation and confirmation leave unrelated Edge entries untouched');
 
   const archived=url=>page.evaluate(async url=>
@@ -141,44 +140,42 @@ try {
     return times;
   }
   async function saveAndReopen() {
-    await page.click('#save');
-    await page.waitForSelector('#preferences',{state:'hidden'});
+    await closeSettings(prefs,true);
     await page.reload();
-    await page.click('#settings');
-    assert.equal(await page.isChecked('#syncDeleteBookmarks'),false);
-    assert.equal(await page.isChecked('#syncDeleteHistory'),false);
+    prefs=await openSettings(page,'data');
+    assert.equal(await prefs.isChecked('#syncDeleteBookmarks'),false);
+    assert.equal(await prefs.isChecked('#syncDeleteHistory'),false);
   }
   const manual=origin+'/merge', timed=origin+'/repeat';
-  assert.equal(await page.isChecked('#syncMergeHistory'),false);
-  assert.equal(await page.isChecked('#syncRepeatHistory'),false);
-  await page.check('#syncMergeHistory');
+  assert.equal(await prefs.isChecked('#syncMergeHistory'),false);
+  assert.equal(await prefs.isChecked('#syncRepeatHistory'),false);
+  await prefs.check('#syncMergeHistory');
   await saveAndReopen();
-  assert.ok(await page.isChecked('#syncMergeHistory'));
-  assert.equal(await page.isChecked('#syncRepeatHistory'),false);
+  assert.ok(await prefs.isChecked('#syncMergeHistory'));
+  assert.equal(await prefs.isChecked('#syncRepeatHistory'),false);
   const manualTimes=await twice(manual);
   await waitTimes(archived,manual,manualTimes);
-  await page.click('#mergeHistory');
-  await page.waitForSelector('#confirmMergeHistory:visible');
-  assert.match(await page.innerText('#mergeEdgeNote'),/已开启同步删除.*Edge/);
-  await page.click('#cancelMergeHistory');
+  await prefs.click('#mergeHistory');
+  await prefs.waitForSelector('#confirmMergeHistory:visible');
+  assert.match(await prefs.innerText('#mergeEdgeNote'),/已开启同步删除.*Edge/);
+  await prefs.click('#cancelMergeHistory');
   assert.deepEqual(await archived(manual),manualTimes);
   assert.deepEqual(await visits(manual),manualTimes);
-  await page.click('#mergeHistory');
-  await page.waitForSelector('#confirmMergeHistory:visible');
-  await page.click('#confirmMergeHistory');
-  await page.waitForSelector('#mergeHistoryDialog',{state:'hidden'});
+  await prefs.click('#mergeHistory');
+  await prefs.waitForSelector('#confirmMergeHistory:visible');
+  await prefs.click('#confirmMergeHistory');
+  await prefs.waitForSelector('#mergeHistoryDialog',{state:'hidden'});
   await waitTimes(visits,manual,[manualTimes[0]]);
   assert.deepEqual(await archived(manual),[manualTimes[0]]);
 
-  if (!await page.isVisible('#preferences')) await page.click('#settings');
-  await page.uncheck('#syncMergeHistory');
-  await page.fill('#repeatSeconds','60');
-  await page.check('#syncRepeatHistory');
+  await prefs.uncheck('#syncMergeHistory');
+  await prefs.fill('#repeatSeconds','60');
+  await prefs.check('#syncRepeatHistory');
   await saveAndReopen();
-  assert.equal(await page.isChecked('#syncMergeHistory'),false);
-  assert.ok(await page.isChecked('#syncRepeatHistory'));
-  assert.equal(await page.inputValue('#repeatSeconds'),'60');
-  await page.click('#preferences footer [data-close]');
+  assert.equal(await prefs.isChecked('#syncMergeHistory'),false);
+  assert.ok(await prefs.isChecked('#syncRepeatHistory'));
+  assert.equal(await prefs.inputValue('#repeatSeconds'),'60');
+  await closeSettings(prefs);
   const timedTimes=await twice(timed);
   await waitTimes(visits,timed,[timedTimes[0]]);
   assert.deepEqual(await archived(timed),[timedTimes[0]]);

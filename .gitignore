@@ -37,6 +37,7 @@
 !/tests/search-ui.mjs
 !/tests/web-search.mjs
 !/tests/smart-bar.mjs
+!/tests/settings-page.mjs
 !/tests/smart-rank.test.mjs
 !/tests/smart-tabs.test.mjs
 !/tests/smart-remote.test.mjs

@@ -24,16 +24,19 @@ function read() {
   return defaults;
 }
 
-export function bindResultShortcuts(onChange) {
+export function bindResultShortcuts(onChange = ()=>{}) {
   const $ = id => document.getElementById(id);
   let keys = read();
   const fields = {previous:$('prevShortcut'), next:$('nextShortcut')};
   const status = $('shortcutStatus');
   function render() {
+    if (!status) {
+      $('search').setAttribute('aria-keyshortcuts', 'ArrowUp ArrowDown ' + keys.previous + ' ' + keys.next);
+      $('shortcutHelp').textContent = '按 Tab 跳到首条匹配，按 ' + keys.previous + ' 或 ' + keys.next +
+        ' 选择上一条或下一条。也可以使用 ↑ 和 ↓。';
+      return;
+    }
     for (const [direction, field] of Object.entries(fields)) field.value = keys[direction];
-    $('search').setAttribute('aria-keyshortcuts', 'ArrowUp ArrowDown ' + keys.previous + ' ' + keys.next);
-    $('shortcutHelp').textContent = '按 Tab 跳到首条匹配，按 ' + keys.previous + ' 或 ' + keys.next +
-      ' 选择上一条或下一条。也可以使用 ↑ 和 ↓。';
     status.textContent = '';
     status.classList.remove('danger');
   }
@@ -50,6 +53,7 @@ export function bindResultShortcuts(onChange) {
     }
   }
   for (const [direction,field] of Object.entries(fields)) {
+    if (!field) continue;
     field.onfocus = () => { status.textContent = ''; };
     field.onkeydown = event => {
       if (event.key === 'Tab' || event.key === 'Escape' || event.isComposing || event.keyCode === 229) return;
@@ -64,7 +68,7 @@ export function bindResultShortcuts(onChange) {
         '请按住 Ctrl、Alt 或 ⌘，再按字母、数字或方向键。';
     };
   }
-  $('resetShortcuts').onclick = () => save(defaults);
+  if (status) $('resetShortcuts').onclick = () => save(defaults);
   window.addEventListener('storage', event => {
     if (event.key !== key && event.key !== null) return;
     keys = read();

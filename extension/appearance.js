@@ -12,7 +12,11 @@ const themes = document.querySelectorAll('input[name="archiveTheme"]');
 function paint() {
   const {theme, tone, style, effective, icon} = appearance(prefs, scheme.matches);
   document.documentElement.dataset.theme = effective;
-  ui('pageThemeQuick').value = theme;
+  if (ui('pageThemeQuick')) ui('pageThemeQuick').value = theme;
+  const brandColor = effective === 'dark' ? 'white' : 'black';
+  favicon.href = iconPath(brandColor, 32, style);
+  for (const image of document.querySelectorAll('.brand img')) image.src = iconPath(brandColor, 64, style);
+  if (!ui('appearance')) return;
   for (const radio of themes) radio.checked = radio.value === theme;
   ui('toolbarTone').value = tone;
   const color = icon === 'white' ? '白色' : '黑色';
@@ -23,10 +27,6 @@ function paint() {
   const sample = ui('iconSample');
   sample.dataset.color = icon;
   sample.querySelector('img').src = iconPath(icon, 48, style);
-  // An independent toolbar override should not change the archive page's own branding.
-  const brandColor = effective === 'dark' ? 'white' : 'black';
-  favicon.href = iconPath(brandColor, 32, style);
-  for (const image of document.querySelectorAll('.brand img')) image.src = iconPath(brandColor, 64, style);
   for (const choice of choices) {
     choice.checked = choice.value === style;
     const label = choice.labels[0];
@@ -50,7 +50,7 @@ if (storage) {
   try { Object.assign(prefs, await storage.get(themeDefaults)); } catch { /* use defaults */ }
 } else {
   // Only the standalone search preview uses ordinary local storage.
-  ui('iconChoice').hidden = true;
+  if (ui('iconChoice')) ui('iconChoice').hidden = true;
   try {
     for (const key of ['archiveTheme','toolbarStyle']) prefs[key] = localStorage.getItem(key) || themeDefaults[key];
   } catch {}
@@ -63,11 +63,13 @@ async function save(key, value) {
     if (storage) await storage.set({[key]:value});
     else localStorage.setItem(key, value);
   } catch {
-    ui(key === 'archiveTheme' ? 'themeHint' : 'appearanceHint').textContent =
+    const hint = ui(key === 'archiveTheme' ? 'themeHint' : 'appearanceHint') || ui('toast');
+    hint.hidden = false;
+    hint.textContent =
       '无法保存外观设置，请刷新页面后重试。';
   }
 }
 for (const key of keys) {
-  ui(key).addEventListener('change', event => save(key, event.target.value));
+  ui(key)?.addEventListener('change', event => save(key, event.target.value));
 }
-ui('pageThemeQuick').addEventListener('change', event => save('archiveTheme',event.target.value));
+ui('pageThemeQuick')?.addEventListener('change', event => save('archiveTheme',event.target.value));

@@ -2,67 +2,13 @@ import {bindWebSearch} from './web-search.js';
 import {bindSmartBar} from './smart-bar.js';
 import {bindResultShortcuts} from './result-shortcuts.js';
 
-// All text from the host, including synced titles and URLs, is untrusted.
-const $ = id => document.getElementById(id);
-const number = n => Number(n || 0).toLocaleString('zh-CN');
-const pad = n => String(n).padStart(2, '0');
-const dayKey = d => [d.getFullYear(), pad(d.getMonth() + 1), pad(d.getDate())].join('-');
-// Keep archive keys, diagnostics and CSV timestamps independent of display preferences.
-const timestamp = ms => {
-  if (!ms) return '暂无';
-  const d = new Date(ms);
-  return dayKey(d) + ' ' + visitClock(d, 'HH:mm:ss');
-};
-const midnight = (d = new Date(), delta = 0) => new Date(d.getFullYear(), d.getMonth(), d.getDate() + delta);
-const countText = n => number(n) + ' 条';
-function el(tag, cls, text) {
-  const node = document.createElement(tag);
-  if (cls) node.className = cls;
-  if (text !== undefined) node.textContent = text;
-  return node;
-}
-function icon(name) {
-  const ns = 'http://www.w3.org/2000/svg';
-  const svg = document.createElementNS(ns, 'svg');
-  const use = document.createElementNS(ns, 'use');
-  svg.setAttribute('class', 'icon');
-  svg.setAttribute('aria-hidden', 'true');
-  use.setAttribute('href', '#i-' + name);
-  svg.append(use);
-  return svg;
-}
-const localClient = location.protocol === 'chrome-extension:' ? import('./browser-client.js') : null;
+import { $, number, dayKey, timestamp, midnight, countText, el, icon, localClient, send, notify,
+  act, copy, stateTitle, deletionOptions, delayKey, readDelay, dateTimeKey, visitDay, paintVisitTime,
+  loadVisitFormat, visitLabel, colorKey, setHighlight, searchModes, readDefaultMode } from './ui.js';
+
 const scopeNames = {all:'全部', bookmarks:'书签', history:'历史'};
 let scope = localClient ? 'all' : 'history';
 let bookmarkInfo;
-async function send(op, args = {}) {
-  if (localClient && (op === 'search' || op === 'top')) return (await localClient).query({...args, op});
-  const reply = await chrome.runtime.sendMessage({...args, op});
-  if (!reply?.ok) throw new Error(reply?.error || '扩展没有响应，请刷新页面重试。');
-  return reply;
-}
-let toastTimer;
-function notify(message, error = false) {
-  const toast = $('toast');
-  // A native modal dialog is in the browser's top layer.
-  (document.querySelector('dialog:modal') || document.body).append(toast);
-  toast.classList.toggle('error', error);
-  toast.textContent = message;
-  toast.hidden = false;
-  clearTimeout(toastTimer);
-  toastTimer = setTimeout(() => { toast.hidden = true; }, error ? 7000 : 3200);
-}
-async function act(button, job) {
-  if (button.disabled) return;
-  button.disabled = true;
-  try { await job(); }
-  catch (e) { notify(e.message, true); }
-  finally { button.disabled = false; }
-}
-async function copy(value) {
-  try { await navigator.clipboard.writeText(value); notify('已复制到剪贴板'); }
-  catch { notify('复制失败，请确认页面已获得焦点并允许写入剪贴板。', true); }
-}
 document.querySelectorAll('[data-close]').forEach(button => {
   button.onclick = () => button.closest('dialog').close();
 });
@@ -84,21 +30,12 @@ function showSetup(s) {
   closeNav();
   $('app').hidden = true;
   $('setup').hidden = false;
-  if (!$('setupForm').contains($('appearance'))) $('setupForm').append($('appearance'));
   $('introTitle').textContent = '本机归档暂不可用';
   $('setupMessage').textContent = offlineMessage;
   $('setupWarning').textContent = s.warning || '';
   $('setupWarning').hidden = !s.warning;
   $('chooseFolder').hidden = $('folderHelp').hidden = $('chooseLater').hidden = true;
   $('retry').hidden = false;
-}
-function stateTitle(s) {
-  if (!s.connected) return '本机归档不可用';
-  if (!s.enabled) return '归档已暂停';
-  if (s.waiting) return '归档目录待授权';
-  if (s.warning) return '归档需要检查';
-  if (s.scanning) return '正在检查补录';
-  return '自动归档已开启';
 }
 function paintStatus(s) {
   paintCounts();
@@ -128,47 +65,10 @@ function paintStatus(s) {
     device.value = current;
     device.dataset.options = JSON.stringify(names);
   }
-  $('root').textContent = s.root ? (s.waiting ? '待授权 · ' : '已连接 · ') + s.root : '仅保存在此浏览器配置中';
   $('intro').hidden = introClosed || !s.enabled || scope === 'bookmarks';
   $('introFolder').hidden = !!s.root;
   $('syncIntro').textContent = s.waiting ? '归档目录待授权，副本暂未更新。' : s.root ? '已连接归档目录“' + s.root + '”。' :
     '可选择归档目录保存副本，已有记录会自动合并去重。';
-  $('folder').textContent = s.root ? '更换归档目录' : '选择归档目录';
-  $('folderActions').hidden = !s.root;
-  $('allowFolder').hidden = !s.waiting;
-  $('syncFolder').disabled = !s.enabled || s.mirroring || !!s.waiting;
-  $('syncNote').textContent = s.waiting ?
-    '目录副本待更新。重新授权时，若 Edge 提供“每次访问都允许”，可选择此项以减少重复授权。' :
-    s.root ? s.syncFault || (!s.enabled ? '已暂停自动更新。' :
-    s.mirroring ? '正在合并记录并写入归档目录…' :
-    (s.lastMirror ? '最近合并完成于 ' + timestamp(s.lastMirror) + '。' : '') + '跨设备使用时，请在同步工具中查看传输进度。') :
-    '请选择仅自己可访问的专用目录。扩展只写入历史记录，并与已有归档合并去重。书签不会写入目录。跨设备使用时，可选择由同步工具（如 OneDrive）管理的目录。明文记录可能会上传到云端。';
-  const issue = s.lastFolderIssue;
-  $('folderIssue').hidden = !s.root || !issue;
-  if (issue) {
-    const grant = {prompt:'需确认', denied:'已拒绝', granted:'已授权'}[issue.permission] || '未知';
-    $('folderIssueText').textContent = [timestamp(issue.at), issue.stage, issue.name,
-      '当时的目录读写权限为' + grant + '（' + issue.permission + '）'].join(' · ');
-  }
-  $('prefsState').textContent = stateTitle(s);
-  $('prefsStats').textContent = (s.connected ? '本机索引 ' + countText(s.count) + '，' : '') + '待写入 ' + countText(s.pending);
-  const progress = [];
-  for (const [kind,label] of [['merge','合并历史'],['repeat','间隔去重']]) {
-    const batch = s.prune?.[kind];
-    if (!batch) continue;
-    let message = label + ' · 已从 Edge 删除 ' + countText(batch.removed);
-    if (batch.pending) message += '，待核对 ' + countText(batch.pending);
-    if (batch.skipped) message += '，跳过 ' + countText(batch.skipped);
-    if (batch.failed) message += '，失败 ' + countText(batch.failed);
-    progress.push(message);
-  }
-  $('pruneProgress').hidden = !progress.length;
-  $('pruneProgress').textContent = progress.join('\n');
-  $('prefsLast').textContent = '最近写入　' + (s.connected ? timestamp(s.lastWrite) : '未知');
-  $('prefsScan').textContent = s.scanning ? '已检查 ' + number(s.progress) + ' 个网址' : '上次补录　' + timestamp(s.lastScan);
-  $('toggle').replaceChildren(icon(s.enabled ? 'pause' : 'play'), s.enabled ? '暂停归档' : '恢复归档');
-  $('folder').disabled = !s.connected;
-  $('backup').disabled = $('backupDays').disabled = !s.root || !!s.waiting;
 }
 function schedulePoll() {
   clearTimeout(poll);
@@ -192,7 +92,6 @@ async function refresh(force = false) {
   $('boot').hidden = true;
   if (!s.connected || s.needsFolder) return showSetup(s);
   const wasHidden = $('app').hidden;
-  if ($('setupForm').contains($('appearance'))) $('delaySetting').before($('appearance'));
   $('setup').hidden = true;
   $('app').hidden = false;
   paintStatus(s);
@@ -232,7 +131,6 @@ document.addEventListener('visibilitychange', () => {
   if (document.hidden) clearTimeout(poll);
   else refresh();
 });
-const deletionOptions = ['syncDeleteBookmarks','syncDeleteHistory','syncMergeHistory','syncRepeatHistory'];
 if (localClient) chrome.storage.onChanged.addListener((changes, area) => {
   if (area === 'local' && changes.preferBookmarks) {
     applyBookmarkPriority(changes.preferBookmarks.newValue);
@@ -245,7 +143,6 @@ if (localClient) chrome.storage.onChanged.addListener((changes, area) => {
 let preferBookmarks = false;
 function applyBookmarkPriority(value) {
   const enabled = value === true;
-  $('preferBookmarks').checked = enabled;
   if (enabled === preferBookmarks) return;
   preferBookmarks = enabled;
   if (status?.connected && scope === 'all' && hasQuery()) reload(true);
@@ -256,119 +153,32 @@ async function loadBookmarkPriority() {
     const saved = await chrome.storage.local.get({preferBookmarks:false});
     applyBookmarkPriority(saved.preferBookmarks);
   } catch { /* Fall back to the regular ordering. */ }
-  $('bookmarkPriority').hidden = false;
 }
-$('preferBookmarks').onchange = () => act($('preferBookmarks'), async () => {
-  const enabled = $('preferBookmarks').checked;
-  try {
-    await chrome.storage.local.set({preferBookmarks:enabled});
-    applyBookmarkPriority(enabled);
-  } catch {
-    $('preferBookmarks').checked = preferBookmarks;
-    notify('未能保存书签优先设置，请重试。',true);
-  }
-});
 const shortcuts = bindResultShortcuts(() => webSearch?.paint());
 const webSearch = localClient ? bindWebSearch({notify,showPreferences,shortcuts}) : null;
 const smart = localClient ? bindSmartBar({
   client:localClient, web:webSearch, shortcuts, filters, showPreferences, notify, icon,
   applyText:()=>handleInput()
 }) : null;
-function previewProfileDirectory() {
-  const hint = $('profilePath');
-  hint.hidden = !status?.profile || !localClient;
-  if (hint.hidden) return;
-  const name = $('deviceName').value.trim().replace(/^\.+/, '').trim();
-  hint.textContent = name ? '目录名预览　EdgeArchive/' + name + '-' + status.profile
-    : '本机配置 ID 为 ' + status.profile + '。留空时沿用此 ID 对应的唯一命名目录，否则使用纯 ID。';
-}
-$('deviceName').oninput = previewProfileDirectory;
-function showPreferences() {
+function showPreferences(section = 'general') {
   smart?.close();
   closeNav();
-  $('deleteSettings').hidden = !localClient;
-  for (const key of deletionOptions) {
-    $(key).defaultChecked = $(key).checked = status[key] === true;
-  }
-  $('shortcutStatus').textContent = '';
-  webSearch?.openSettings();
-  $('repeatSettings').hidden = !localClient;
-  $('repeatSeconds').value = String(status.repeatSeconds ?? 0);
-  $('delayInput').value = searchDelay;
-  $('deviceName').placeholder = '例如 office-pc';
-  $('deviceName').value = status.deviceName || '';
-  previewProfileDirectory();
-  $('exclude').value = status.exclude || '';
-  $('backupDays').value = String(status.backupDays || 0);
-  $('backupPath').hidden = !status.lastBackup;
-  $('backupPath').textContent = '最近备份　' + timestamp(status.lastBackup);
-  $('preferences').showModal();
-  $('preferences').querySelector('.dialog-body').scrollTop = 0;
+  if (!localClient) return notify('请在 Edge 扩展中打开设置。');
+  send('openSettings',{section}).catch(e=>notify('无法打开设置。' + e.message,true));
 }
-$('settings').onclick = $('statusButton').onclick = $('introPreferences').onclick = showPreferences;
-$('preferencesForm').onsubmit = event => {
-  event.preventDefault();
-  const webDraft = webSearch?.draft();
-  if (webSearch && !webDraft) return;
-  const delay = $('delayInput').valueAsNumber;
-  act($('save'), async () => {
-    // Do not overwrite another tab's choices while saving unrelated settings.
-    const deletion = {};
-    for (const key of deletionOptions) {
-      if ($(key).checked !== $(key).defaultChecked) deletion[key] = $(key).checked;
-    }
-    await send('configure', {
-      ...deletion,
-      deviceName: $('deviceName').value, exclude: $('exclude').value,
-      repeatSeconds: $('repeatSeconds').valueAsNumber,
-      enabled: status.enabled, backupDays: Number($('backupDays').value)
-    });
-    webSearch?.persist(webDraft);
-    const persisted = setDelay(delay);
-    $('preferences').close();
-    notify(persisted ? '已保存归档设置' : '归档设置已保存，搜索延迟仅在本页生效。');
-    await refresh();
-  });
-};
-async function setEnabled(enabled) {
-  await send('configure', {enabled});
+$('settings').onclick = $('topSettings').onclick = () => showPreferences();
+$('statusButton').onclick = $('introPreferences').onclick = () => showPreferences('archive');
+$('introPause').onclick = () => act($('introPause'), async () => {
+  await send('configure',{enabled:false});
   await refresh();
-  notify(enabled ? '已恢复归档，将补录仍可读取的历史。' : '已暂停归档，现有记录仍可查询。');
-}
-$('toggle').onclick = () => act($('toggle'), () => setEnabled(!status.enabled));
-$('introPause').onclick = () => act($('introPause'), () => setEnabled(false));
-$('shortcuts').onclick = () => copy('edge://extensions/shortcuts');
+  notify('已暂停归档，现有记录仍可查询。');
+});
 async function connectFolder(reconnect) {
   if (!await (await localClient).selectDirectory(reconnect)) return;
   await refresh(true);
-  $('backupDays').value = String(status.backupDays || 0);
   notify(status.enabled ? '已连接归档目录，将自动合并已有归档。' : '已连接归档目录，恢复归档后开始合并。');
 }
-for (const button of [$('folder'), $('introFolder'), $('allowFolder')]) {
-  button.onclick = () => act(button, () => connectFolder(button.id === 'allowFolder'));
-}
-$('disconnect').onclick = () => act($('disconnect'), async () => {
-  await send('unbind');
-  await refresh();
-  $('backupDays').value = '0';
-  $('backupPath').hidden = true;
-  notify('已断开归档目录。原文件和浏览器内的归档都已保留。');
-});
-$('syncFolder').onclick = () => act($('syncFolder'), async () => {
-  await send('sync');
-  await refresh();
-});
-$('backup').onclick = () => act($('backup'), async () => {
-  $('backupPath').hidden = false;
-  $('backupPath').textContent = '正在备份本机归档…';
-  try {
-    const {path} = await send('backup');
-    $('backupPath').textContent = '备份已保存到 ' + path;
-    await refresh();
-  } catch (e) {
-    $('backupPath').textContent = '备份失败。' + e.message;
-  }
-});
+$('introFolder').onclick = () => act($('introFolder'),()=>connectFolder(false));
 $('rescan').onclick = async () => {
   await act($('rescan'), async () => {
     await send('rescan');
@@ -382,73 +192,22 @@ $('rescan').onclick = async () => {
 let period = 'all', from = '', to = '', exact = {}, viewDay = '';
 let searchTimer, revision = 0, query = {}, cursor = '', busy = false;
 let composing = false, lastInputAt = 0;
-const delayKey = 'archive-search-delay', defaultDelay = 500;
-let searchDelay = defaultDelay;
-function validDelay(value) {
-  return Number.isInteger(value) && value >= 0 && value <= 3000;
-}
+let searchDelay = readDelay();
 function queueSearch() {
   clearTimeout(searchTimer);
   const remaining = searchDelay - (performance.now() - lastInputAt);
   searchTimer = setTimeout(reload, Math.max(0, Math.ceil(remaining)));
 }
-function setDelay(value, persist = true) {
-  searchDelay = validDelay(value) ? value : defaultDelay;
-  $('delayInput').value = searchDelay;
-  if (searchTimer && !composing) queueSearch();
-  let saved = true;
-  if (persist) {
-    try { localStorage.setItem(delayKey, String(searchDelay)); } catch { saved = false; }
-  }
-  document.dispatchEvent(new CustomEvent('archive-delay', {detail: searchDelay}));
-  return saved;
-}
-try {
-  const saved = localStorage.getItem(delayKey);
-  if (saved?.trim() && validDelay(Number(saved))) searchDelay = Number(saved);
-} catch { /* keep the default if storage is unavailable */ }
-setDelay(searchDelay, false);
 
-// Visit display only. The ISO attribute lets us restyle loaded rows in place
-// without rerunning a search, resetting the scroll position or losing checks.
-const dateTimeKey = 'archive-visit-format';
-const dateFormats = ['YYYY-MM-DD', 'YYYY/MM/DD', 'YYYY.MM.DD', 'YYYY年MM月DD日', 'DD/MM/YYYY', 'MM/DD/YYYY'];
-const timeFormats = ['HH:mm:ss', 'HH:mm', 'hh:mm:ss A', 'hh:mm A'];
-const sampleVisit = new Date(2026, 11, 17, 14, 35, 7);
-let visitFormat;
-function visitDay(key, format = visitFormat.date) {
-  if (format === 'YYYY-MM-DD') return key;
-  const [YYYY, MM, DD] = key.split('-');
-  const parts = {YYYY, MM, DD};
-  return format.replace(/YYYY|MM|DD/g, part => parts[part]);
-}
-function visitClock(date, format = visitFormat.time) {
-  const hour = date.getHours(), twelve = format.startsWith('hh');
-  const period = twelve ? (hour < 12 ? '上午 ' : '下午 ') : '';
-  const seconds = format.includes('ss') ? ':' + pad(date.getSeconds()) : '';
-  return period + pad(twelve ? hour % 12 || 12 : hour) + ':' + pad(date.getMinutes()) + seconds;
-}
-for (const format of dateFormats) {
-  $('dateFormat').add(new Option(visitDay(dayKey(sampleVisit), format), format));
-}
-for (const format of timeFormats) {
-  const label = format.startsWith('hh') ? '12 小时制' : '24 小时制';
-  $('timeFormat').add(new Option(visitClock(sampleVisit, format) + ' · ' + label, format));
-}
-function paintVisitTime(node, date) {
-  node.classList.toggle('inline-time', visitFormat.inline);
-  node.replaceChildren(el('span', 'visit-date', visitDay(dayKey(date))), ' ', el('span', 'visit-clock', visitClock(date)));
-}
-function applyVisitFormat(value) {
-  visitFormat = {
-    date: dateFormats.includes(value?.date) ? value.date : dateFormats[0],
-    time: timeFormats.includes(value?.time) ? value.time : timeFormats[0],
-    inline: value?.inline === true
-  };
-  $('dateFormat').value = visitFormat.date;
-  $('timeFormat').value = visitFormat.time;
-  $('dateTimeInline').checked = visitFormat.inline;
-  paintVisitTime($('dateTimePreview'), sampleVisit);
+window.addEventListener('storage', e => {
+  if (e.key === delayKey || e.key === null) {
+    searchDelay = readDelay();
+    if (searchTimer && !composing) queueSearch();
+    document.dispatchEvent(new CustomEvent('archive-delay', {detail:searchDelay}));
+  }
+  if (e.key === colorKey || e.key === null) setHighlight(e.newValue);
+  if (e.key !== dateTimeKey && e.key !== null) return;
+  loadVisitFormat();
   if (period === 'custom') {
     chip('timeChip', dateRangeLabel());
     if ($('sites').open) showSitesSummary();
@@ -462,140 +221,26 @@ function applyVisitFormat(value) {
   for (const node of $('sitesList').querySelectorAll('time')) {
     node.textContent = visitLabel(new Date(node.dateTime));
   }
-}
-function visitLabel(date) {
-  return visitDay(dayKey(date)) + ' ' + visitClock(date);
-}
-function loadVisitFormat() {
-  let value;
-  try { value = JSON.parse(localStorage.getItem(dateTimeKey)); } catch { /* restore defaults */ }
-  applyVisitFormat(value);
-}
-function saveVisitFormat(value) {
-  applyVisitFormat(value);
-  try { localStorage.setItem(dateTimeKey, JSON.stringify(visitFormat)); }
-  catch { notify('未能保存日期和时间格式，本次更改仅在当前页面生效。'); }
-}
-loadVisitFormat();
-for (const id of ['dateFormat', 'timeFormat', 'dateTimeInline']) {
-  $(id).onchange = () => saveVisitFormat({
-    date: $('dateFormat').value, time: $('timeFormat').value, inline: $('dateTimeInline').checked
-  });
-}
-$('dateTimeReset').onclick = () => saveVisitFormat(null);
-
-// Change already rendered matches without a new request or touching history.
-const colorKey = 'archive-highlight-color', defaultColor = '#ffeb3b';
-for (const [color, name] of [[defaultColor, '黄色'], ['#99efbb', '绿色'], ['#9fddff', '蓝色'],
-                             ['#ffc2d7', '粉色'], ['#e0c0ff', '紫色']]) {
-  const button = el('button');
-  button.type = 'button';
-  button.dataset.color = color;
-  button.setAttribute('aria-label', name);
-  button.title = name;
-  button.style.setProperty('--swatch', color);
-  button.onclick = () => setHighlight(color);
-  $('highlightPresets').append(button);
-}
-function setHighlight(color, persist = true) {
-  color = /^#[0-9a-f]{6}$/i.test(color) ? color.toLowerCase() : defaultColor;
-  // Choose the higher-contrast foreground for custom dark and light colors.
-  const [r, g, b] = color.slice(1).match(/../g).map(pair => {
-    const v = parseInt(pair, 16) / 255;
-    return v <= 0.04045 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4;
-  });
-  const light = 0.2126 * r + 0.7152 * g + 0.0722 * b;
-  document.documentElement.style.setProperty('--hit-bg', color);
-  document.documentElement.style.setProperty('--hit-text', light > 0.179 ? '#000' : '#fff');
-  if ($('highlightColor').value !== color) $('highlightColor').value = color;
-  for (const button of $('highlightPresets').children) {
-    button.setAttribute('aria-pressed', String(button.dataset.color === color));
-  }
-  if (persist) {
-    try { localStorage.setItem(colorKey, color); }
-    catch { notify('浏览器未允许保存，高亮颜色仅在本页生效。'); }
-  }
-}
-let initialColor;
-try { initialColor = localStorage.getItem(colorKey); } catch { /* use yellow */ }
-setHighlight(initialColor, false);
-$('highlightReset').onclick = () => setHighlight(defaultColor);
-$('highlightColor').oninput = event => setHighlight(event.target.value);
-window.addEventListener('storage', e => {
-  if (e.key === dateTimeKey || e.key === null) loadVisitFormat();
-  if (e.key === colorKey) setHighlight(e.newValue, false);
-  if (e.key === delayKey) setDelay(e.newValue === null ? defaultDelay : Number(e.newValue), false);
 });
-function applyDelay(reset) {
-  if (!reset && !$('delayInput').reportValidity()) return;
-  const saved = setDelay(reset ? defaultDelay : $('delayInput').valueAsNumber);
-  notify('搜索延迟已设为 ' + searchDelay + ' 毫秒' + (saved ? '' : '，仅在本页生效。'));
-}
-$('delayApply').onclick = () => applyDelay(false);
-$('delayReset').onclick = () => applyDelay(true);
-$('delayInput').onkeydown = event => {
-  if (event.key === 'Enter' && !event.isComposing) {
-    event.preventDefault();
-    applyDelay(false);
-  }
-};
 // Timing observers receive only a phase name, never a query or result.
 function searchPhase(phase) {
   document.dispatchEvent(new CustomEvent('archive-search-state', {detail: phase}));
 }
 let clauses = [];
 const rows = new Map(), selected = new Set();
-const focusKey = 'new-tab-priority';
-const focusSelect = $('newTabFocus');
-function showFocusPreference() {
-  let preference = 'search';
-  try {
-    if (localStorage.getItem(focusKey) === 'address') preference = 'address';
-  } catch { /* Same default as the new-tab entry script. */ }
-  focusSelect.value = preference;
-  $('newTabFocusHint').textContent = preference === 'address'
-    ? '从下一个新标签页起，地址栏留空，直接输入网址或搜索词。在 Windows 上按 Ctrl+F6 可进入插件搜索框。'
-    : '从下一个新标签页起，可直接搜索历史与书签，地址栏会显示扩展网址。';
-}
-showFocusPreference();
-focusSelect.onchange = () => {
-  try { localStorage.setItem(focusKey, focusSelect.value); }
-  catch { notify('未能保存新标签页焦点设置，请检查浏览器的本地存储。', true); }
-  showFocusPreference();
-};
-const defaultModeKey = 'archive-default-search-mode';
-const defaultModeSelect = $('defaultSearchMode');
-const searchModes = {
-  fuzzy: {
-    label: '模糊',
-    placeholder: '输入网址，搜索历史与书签或搜索网络',
-    hint: '按序匹配，可不连续，如 gsch 匹配 Google Scholar。空格分词，每个词都要命中。'
-  },
-  exact: {
-    label: '全词',
-    placeholder: '输入关键词，多个词用空格分隔',
-    hint: '每个词都要连续出现，词序不限。比如 th i te 能匹配 this is a test，tit 不能。'
-  },
-  regex: {
-    label: '正则',
-    placeholder: '例如 ^https?://(www\\.)?example\\.org/',
-    hint: '使用 JavaScript 正则语法，无需首尾斜杠。默认忽略大小写，开头加 (?-i) 可区分大小写。'
-  }
-};
-function readDefaultMode() {
-  try {
-    // Older versions remembered the last mode selected next to the search box.
-    const saved = localStorage.getItem(defaultModeKey) ?? localStorage.getItem('archive-search-mode');
-    if (Object.hasOwn(searchModes, saved)) return saved;
-  } catch { /* storage disabled */ }
-  return 'fuzzy';
-}
 let mode = readDefaultMode();
-defaultModeSelect.value = mode;
-window.addEventListener('storage', event => {
-  // Reflect preferences from other tabs without reinterpreting a live query.
-  if (event.key === focusKey || event.key === null) showFocusPreference();
-  if (event.key === defaultModeKey || event.key === null) defaultModeSelect.value = readDefaultMode();
+// A change from our own settings tab can update this query. Other library
+// tabs keep their independent search mode and any active refinement.
+if (localClient) chrome.runtime.onMessage.addListener((message,sender,reply)=>{
+  if (message.op !== 'applyDefault' || sender.id !== chrome.runtime.id ||
+      sender.url?.split('#')[0] !== chrome.runtime.getURL('settings.html')) return false;
+  chrome.tabs.getCurrent().then(tab=>{
+    if (tab?.id === message.target) {
+      switchMode(readDefaultMode());
+      reply({ok:true});
+    }
+  });
+  return true;
 });
 function paintMode() {
   for (const button of $('modes').querySelectorAll('[data-mode]')) {
@@ -614,12 +259,6 @@ function switchMode(next) {
   paintMode();
   if ($('search').value || query.q) reload();
 }
-defaultModeSelect.onchange = () => {
-  const next = defaultModeSelect.value;
-  try { localStorage.setItem(defaultModeKey, next); }
-  catch { notify('默认搜索方式未能保存，本次更改仅在当前页生效。', true); }
-  switchMode(next);
-};
 $('modes').onclick = event => {
   const next = event.target.closest('[data-mode]')?.dataset.mode;
   if (!next || next === mode) return;
@@ -1259,7 +898,7 @@ async function loadPage({replace = false} = {}) {
         emptyState('正在整理历史记录', '本机写入完成后，记录会自动显示在这里。');
       } else {
         emptyState('暂无归档记录', status.enabled ? '访问网页后，新的记录会显示在这里。' : '归档已暂停，可在设置中恢复。',
-          status.enabled ? () => $('rescan').click() : showPreferences, status.enabled ? '检查补录' : '归档设置');
+          status.enabled ? () => $('rescan').click() : () => showPreferences('archive'), status.enabled ? '检查补录' : '归档设置');
       }
     } else if (cursor) {
       $('more').hidden = false;
@@ -1497,73 +1136,6 @@ $('confirmDelete').onclick = () => act($('confirmDelete'), async () => {
 });
 
 
-// Preview the entire archive, independent of selection, scope and filters.
-const mergeDialog = $('mergeHistoryDialog'), mergeConfirm = $('confirmMergeHistory');
-const mergeCancel = $('cancelMergeHistory'), mergeSummary = $('mergeHistorySummary');
-let mergePreview = null, previewRequest = 0;
-function mergeError(error) {
-  mergePreview = null;
-  mergeSummary.textContent = error.message || '无法合并历史，请重试。';
-  mergeConfirm.hidden = $('mergeHistoryWarning').hidden = true;
-  $('retryMergeHistory').hidden = false;
-  mergeCancel.textContent = '关闭';
-}
-async function previewMerge() {
-  if (!localClient) return;
-  if ($('syncMergeHistory').checked !== $('syncMergeHistory').defaultChecked) {
-    return notify('请先保存合并历史的同步设置，再重新打开归档设置预览。',true);
-  }
-  const request = ++previewRequest;
-  mergePreview = null;
-  mergeSummary.textContent = '正在统计本机归档中的重复访问…';
-  $('mergeEdgeNote').textContent = '';
-  mergeConfirm.hidden = $('retryMergeHistory').hidden = $('mergeHistoryWarning').hidden = true;
-  mergeCancel.textContent = '取消';
-  if (!mergeDialog.open) mergeDialog.showModal();
-  try {
-    const {preview} = await send('previewHistoryMerge');
-    if (!mergeDialog.open || request !== previewRequest) return;
-    if (!preview.removed) {
-      mergeSummary.textContent = preview.total ? '未发现重复网址，无需合并。' : '本机还没有归档历史。';
-      mergeCancel.textContent = '关闭';
-      return;
-    }
-    mergePreview = preview;
-    const note = $('mergeEdgeNote');
-    note.classList.toggle('danger',preview.syncMergeHistory);
-    note.textContent = preview.syncMergeHistory
-      ? '已开启同步删除。确认后还会核对 ' + countText(preview.candidates) +
-        '本机旧访问，匹配成功才从 Edge 删除。保留每个网址在 Edge 中的最新访问。Edge 同步可能影响其他设备。'
-      : '不会修改 Edge 原始历史、书签、归档目录或已有备份。';
-    mergeSummary.textContent = '共 ' + countText(preview.total) + '，合并后保留 ' +
-      countText(preview.remaining) + '，将移除 ' + countText(preview.removed) + '较早的访问记录。';
-    mergeConfirm.hidden = $('mergeHistoryWarning').hidden = false;
-  } catch (error) {
-    if (request === previewRequest && mergeDialog.open) mergeError(error);
-  }
-}
-$('mergeHistory').onclick = $('retryMergeHistory').onclick = previewMerge;
-mergeDialog.oncancel = event => {
-  if (mergeConfirm.disabled) event.preventDefault();
-};
-mergeConfirm.onclick = () => act(mergeConfirm, async () => {
-  if (!mergeDialog.open || !mergePreview) return;
-  mergeCancel.disabled = true;
-  mergeSummary.textContent = '正在合并历史…';
-  try {
-    const {removed} = await send('mergeHistory', {preview:mergePreview});
-    mergeDialog.close();
-    await refreshAfterDeletion(removed);
-    notify('已合并历史，移除 ' + countText(removed) + '较早的访问记录。' +
-      (mergePreview.syncMergeHistory && mergePreview.candidates ? '可在归档设置中查看 Edge 同步进度。' : ''));
-  } catch (error) {
-    mergeError(error);
-  } finally {
-    mergeCancel.disabled = false;
-    mergePreview = null;
-  }
-});
-
 // CSV uses UTF-8 with BOM. Escape quotes and neutralize spreadsheet formulas.
 function cell(text) {
   let s = String(text ?? '');
@@ -1640,14 +1212,35 @@ $('confirmExport').onclick = async () => {
   }
 };
 
-// Small screens use a dismissible navigation panel.
+// Narrow windows temporarily use the drawer without changing the desktop preference.
+const sidebarKey = 'archive-sidebar-visible';
+const narrowWindow = matchMedia('(max-width: 840px)');
+function applySidebarLayout() {
+  let pinned = true;
+  try { pinned = localStorage.getItem(sidebarKey) !== 'false'; } catch {}
+  const drawer = narrowWindow.matches || !pinned;
+  if ($('app').classList.contains('drawer-mode') === drawer) return;
+  const navFocused = $('sidebar').contains(document.activeElement) ||
+    document.activeElement === $('navOpen') || $('mobileScopes').contains(document.activeElement);
+  closeNav();
+  $('app').classList.toggle('drawer-mode', drawer);
+  if (navFocused) $(drawer ? 'navOpen' : 'settings').focus({preventScroll:true});
+}
+applySidebarLayout();
+narrowWindow.addEventListener('change', applySidebarLayout);
+window.addEventListener('storage', event => {
+  if (event.key === sidebarKey || event.key === null) applySidebarLayout();
+});
 function closeNav() {
+  if ($('scrim').hidden) return;
   $('sidebar').classList.remove('show');
   $('scrim').hidden = true;
   $('content').inert = false;
   $('navOpen').setAttribute('aria-expanded', 'false');
+  $('navOpen').focus({preventScroll:true});
 }
 $('navOpen').onclick = () => {
+  closeMenu();
   $('sidebar').classList.add('show');
   $('scrim').hidden = false;
   $('content').inert = true;
@@ -1655,10 +1248,7 @@ $('navOpen').onclick = () => {
   $('navClose').focus();
 };
 $('scrim').onclick = $('navClose').onclick = closeNav;
-window.addEventListener('resize', () => {
-  if (innerWidth > 840) closeNav();
-  closeMenu();
-});
+window.addEventListener('resize', () => closeMenu());
 document.addEventListener('keydown', event => {
   if ($('app').hidden || event.defaultPrevented || event.isComposing || document.querySelector('dialog[open]')) return;
   if ((event.altKey || event.ctrlKey || event.metaKey) &&
@@ -1674,7 +1264,7 @@ document.addEventListener('keydown', event => {
   }
   if (event.key === 'Escape') {
     if (menuRow) closeMenu(true);
-    else if (!$('scrim').hidden) { closeNav(); $('navOpen').focus(); }
+    else if (!$('scrim').hidden) closeNav();
     else if (selected.size) { event.preventDefault(); selectAll(false); }
   }
   if (event.key === '/' && !event.ctrlKey && !event.metaKey && !event.altKey && !event.target.matches('input,select,textarea')) {

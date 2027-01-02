@@ -317,9 +317,7 @@ export function bindSmartBar({client,web,shortcuts,filters,showPreferences,notif
     if (source) return start(source.dataset.source,false);
     if (event.target.closest('#smartSettingsLink')) {
       close();
-      showPreferences();
-      $('smartSettings').scrollIntoView({block:'start'});
-      $('smartMode').focus({preventScroll:true});
+      showPreferences('smart');
       return;
     }
     const option = event.target.closest('.smart-item');

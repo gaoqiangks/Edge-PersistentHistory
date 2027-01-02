@@ -82,3 +82,39 @@ export async function openLibraryTab(ctx, sw) {
   assert.ok(state.ok && state.connected);
   return page;
 }
+
+// Open the real extension settings from the library. Reusing an existing tab
+// must not disturb the original library page.
+export async function openSettings(page,section='general',trigger='#settings') {
+  const ctx=page.context(), source=page.url(), target=new URL('settings.html',source).href;
+  const matches=p=>p.url().split('#')[0]===target;
+  const existing=ctx.pages().find(matches);
+  const [settings]=await Promise.all([
+    existing || ctx.waitForEvent('page',{timeout:12000}),
+    page.click(trigger)
+  ]);
+  settings.setDefaultTimeout(12000);
+  await settings.waitForURL(url=>url.href.split('#')[0]===target,{waitUntil:'commit'});
+  await settings.waitForSelector('body[data-ready=true]');
+  assert.equal(ctx.pages().filter(matches).length,1);
+  assert.equal(page.url(),source);
+  if (trigger==='#smartSettingsLink') {
+    await settings.waitForSelector('[data-panel="smart"]:visible');
+  } else {
+    await selectSection(settings,section);
+  }
+  return settings;
+}
+
+export async function selectSection(settings,section) {
+  const panel=settings.locator('[data-panel="'+section+'"]');
+  if (!await panel.isVisible()) await settings.click('[data-section="'+section+'"]');
+  await panel.waitFor({state:'visible'});
+}
+
+export async function closeSettings(settings,save=false) {
+  await Promise.all([
+    settings.waitForEvent('close',{timeout:12000}),
+    settings.click(save ? '#save' : '#preferences footer [data-close]')
+  ]);
+}

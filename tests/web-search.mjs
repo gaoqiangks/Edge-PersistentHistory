@@ -2,7 +2,7 @@
 // provider and new-tab creation before navigation. Browser-created tabs can
 // start a request before a Playwright context route sees the new page.
 import assert from 'node:assert/strict';
-import {desktop} from './desktop.mjs';
+import {desktop,openSettings,closeSettings} from './desktop.mjs';
 
 const {launch}=desktop('websearch');
 const ctx=await launch();
@@ -48,17 +48,13 @@ try {
       return chrome.search.query===fake && chrome.tabs.create===create;
     }));
   }
-  async function save(){
-    await page.click('#save');
-    await page.waitForSelector('#preferences',{state:'hidden'});
-  }
   await reopen();
   assert.equal(await page.inputValue('#quickEngine'),'default');
-  await page.click('#settings');
-  assert.ok(await page.isChecked('#webEnabled'));
-  assert.equal(await page.inputValue('#webEngine'),'default');
-  assert.equal(await page.inputValue('#webTarget'),'current');
-  await page.click('#preferences footer [data-close]');
+  let prefs=await openSettings(page,'search');
+  assert.ok(await prefs.isChecked('#webEnabled'));
+  assert.equal(await prefs.inputValue('#webEngine'),'default');
+  assert.equal(await prefs.inputValue('#webTarget'),'current');
+  await closeSettings(prefs);
 
   for(const [text,url] of [
     ['github.com/owner/repo','https://github.com/owner/repo'],
@@ -125,30 +121,30 @@ try {
   assert.deepEqual(await calls(),[]);
   assert.deepEqual(await takeTabs(),[]);
 
-  await page.click('#settings');
-  const bindings=()=>Promise.all(['#prevShortcut','#nextShortcut'].map(id=>page.inputValue(id)));
+  prefs=await openSettings(page,'shortcuts');
+  const bindings=()=>Promise.all(['#prevShortcut','#nextShortcut'].map(id=>prefs.inputValue(id)));
   const defaults=await bindings();
   async function recordKey(id,key){
-    await page.click(id);
-    await page.keyboard.press(key);
+    await prefs.click(id);
+    await prefs.keyboard.press(key);
   }
   await recordKey('#nextShortcut','Alt+j');
   await recordKey('#prevShortcut','Alt+k');
   const customKeys=await bindings();
   await recordKey('#prevShortcut','Alt+j');
   assert.deepEqual(await bindings(),customKeys,'Conflicting keys must leave both bindings intact');
-  await page.click('#preferences footer [data-close]');
+  await closeSettings(prefs);
   await reopen();
   await input.fill('联动检索');
   await highlight('Tab',0);
   await highlight('Alt+n',0); // the old next binding is no longer assigned
   await highlight('Alt+j',1);
   await highlight('Alt+k',0);
-  await page.click('#settings');
+  prefs=await openSettings(page,'shortcuts');
   assert.deepEqual(await bindings(),customKeys);
-  await page.click('#resetShortcuts');
+  await prefs.click('#resetShortcuts');
   assert.deepEqual(await bindings(),defaults);
-  await page.click('#preferences footer [data-close]');
+  await closeSettings(prefs);
   await highlight('Tab',0);
   await highlight('Alt+n',1);
   await highlight('Alt+p',0);
@@ -254,16 +250,16 @@ try {
     assert.ok(!decodeURIComponent(url.href).includes('本机'));
   }
   assert.equal(requests.length,0);
-  await page.click('#settings');
-  await page.selectOption('#webEngine','custom');
+  prefs=await openSettings(page,'search');
+  await prefs.selectOption('#webEngine','custom');
   for(const invalid of ['javascript:alert(%s)','https://search.example.test/no-placeholder']){
-    await page.fill('#webTemplate',invalid);
-    if(await page.isEnabled('#save')) await page.click('#save');
-    assert.ok(await page.isVisible('#preferences'),'Cannot save '+invalid);
+    await prefs.fill('#webTemplate',invalid);
+    if(await prefs.isEnabled('#save')) await prefs.click('#save');
+    assert.ok(await prefs.isVisible('#preferences'),'Cannot save '+invalid);
   }
-  await page.fill('#webTemplate','https://search.example.test/find?src=local&q=%s');
-  await page.selectOption('#webTarget','new');
-  await save();
+  await prefs.fill('#webTemplate','https://search.example.test/find?src=local&q=%s');
+  await prefs.selectOption('#webTarget','new');
+  await closeSettings(prefs,true);
   await reopen();
   assert.equal(await page.inputValue('#quickEngine'),'custom');
   await input.fill(term);
@@ -272,9 +268,9 @@ try {
   assert.deepEqual([...custom.searchParams],[['src','local'],['q',term]]);
   console.log('PASS four providers, custom URL encoding, saved new-tab target and Ctrl+Enter override');
 
-  await page.click('#settings');
-  await page.uncheck('#webEnabled');
-  await save();
+  prefs=await openSettings(page,'search');
+  await prefs.uncheck('#webEnabled');
+  await closeSettings(prefs,true);
   await reopen();
   assert.ok(await page.isHidden('#quickEngine') && await page.isHidden('#webSubmit'));
   await input.fill('github.com');
@@ -286,10 +282,10 @@ try {
   await page.waitForSelector('#results .record-title mark');
   assert.deepEqual(await calls(),[]);
   assert.equal(requests.length,0);
-  await page.click('#settings');
-  await page.check('#webEnabled');
-  await page.selectOption('#webTarget','current');
-  await save();
+  prefs=await openSettings(page,'search');
+  await prefs.check('#webEnabled');
+  await prefs.selectOption('#webTarget','current');
+  await closeSettings(prefs,true);
   await input.fill(term);
   await page.click('#webSubmit');
   await page.waitForURL(/^https:\/\/search\.example\.test\/find\?/);

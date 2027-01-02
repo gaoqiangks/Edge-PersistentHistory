@@ -233,6 +233,32 @@ nav .trail, #popular .trail { width: 15px; height: 15px; margin-left: auto }
 #bookmarkGroup .hint { margin: 11px 8px 0; font-size: 12px }
 #bookmarkWarning { margin-top: 10px }
 #mobileScopes { display: none }
+#topSettings .icon, #navOpen .icon { width: 21px; height: 21px }
+
+/* 窄屏和手动隐藏侧栏共用抽屉。归零的侧栏宽度也让批量操作栏保持居中。 */
+.drawer-mode #content { --rail: 0px }
+.drawer-mode .column { max-width: none }
+.drawer-mode .mobile { display: inline-flex }
+.drawer-mode #sidebar { display: none; width: min(84vw, 272px); padding: 22px 16px; z-index: 4 }
+.drawer-mode #sidebar.show { display: flex }
+.drawer-mode #sidebar .brand { padding-right: 0 }
+#scrim { position: fixed; z-index: 3; inset: 0; width: 100%; border-radius: 0 }
+#scrim, #scrim:hover { background: var(--scrim) }
+body:has(#sidebar.show) { overflow: hidden }
+#navClose { margin-left: auto }
+#navOpen { margin-left: -6px }
+.drawer-mode #mobileScopes { display: flex; align-items: center; gap: 4px; margin-right: auto }
+#mobileScopes button { min-height: 36px; padding: 0 14px; color: var(--muted) }
+#mobileScopes .icon { width: 17px; height: 17px }
+@media (width > 840px) {
+  /* Keep the page heading available to screen readers without repeating the active tab. */
+  .drawer-mode:has(#periods [data-period=all][aria-current=true]) #mobileScopes:not([hidden]) + #pageTitle {
+    position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%);
+  }
+  .drawer-mode #mobileScopes:not([hidden]) + #pageTitle {
+    font-size: 15px; font-weight: 500; color: var(--muted); padding-left: 8px;
+  }
+}
 
 /* 筛选和操作 */
 #content { margin-left: var(--rail); padding: 0 clamp(28px, 4.8vw, 90px) 48px }
@@ -652,24 +678,15 @@ footer button { min-width: 74px }
 }
 @media (max-width: 840px) {
   #bulk { left: 50%; width: min(570px, calc(100% - 24px)) }
-  .mobile { display: inline-flex }
-  #sidebar { display: none; width: min(84vw, 272px); padding: 22px 16px }
-  #sidebar.show { display: flex }
-  #sidebar .brand { padding-right: 0 }
-  #mobileScopes {
-    display: grid; grid-template-columns: repeat(3, minmax(0, 1fr));
-    gap: 4px; border-bottom: 1px solid var(--line); padding-bottom: 10px; margin-bottom: 12px;
+  .drawer-mode #mobileScopes {
+    order: 1; flex-basis: 100%; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr));
+    border-bottom: 1px solid var(--line); padding-bottom: 10px;
   }
-  #mobileScopes button { min-height: 34px; font-size: 13px; color: var(--muted) }
-  #mobileScopes [aria-pressed=true] { color: var(--deep) }
+  #mobileScopes button { min-height: 34px; font-size: 13px; padding: 0 }
   #mobileScopes .icon { width: 16px; height: 16px }
-  #scrim { position: fixed; z-index: 3; inset: 0; width: 100%; background: var(--scrim); border-radius: 0 }
-  body:has(#sidebar.show) { overflow: hidden }
-  #navClose { margin-left: auto }
-  #content { margin: 0; padding-inline: 20px }
+  #content { padding-inline: 20px }
   .sticky { padding-top: 20px }
-  header { margin-bottom: 16px }
-  #navOpen { margin-left: -6px }
+  #content header { flex-wrap: wrap; margin-bottom: 12px }
   h1 { font-size: 22px }
   .welcome { display: block; max-width: 550px }
   .cover { display: block; padding: 22px 30px }
@@ -682,8 +699,8 @@ footer button { min-width: 74px }
   .sticky { padding-top: 12px; padding-bottom: 4px }
   header { gap: 5px; margin-bottom: 12px }
   header .primary, header .secondary { font-size: 12px; padding: 6px 10px; min-height: 34px }
-  header button .icon { display: none }
-  #navOpen .icon { display: block }
+  #content header :is(.primary, .secondary) .icon { display: none }
+  #pageTitle { overflow: hidden; text-overflow: ellipsis; white-space: nowrap }
   h1 { font-size: 18px }
   #search { height: 42px; font-size: 14px }
   .day-title { font-size: 15px; gap: 8px }

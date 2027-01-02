@@ -10,7 +10,7 @@ const grants = {
   remoteSuggestions:{origins:[suggestionOrigin]}
 };
 
-export function bindSmartSettings(changed) {
+export function bindSmartSettings(changed = ()=>{}) {
   const $ = id => document.getElementById(id);
   const prefs = {...defaults};
   const status = $('smartStatus');
@@ -18,6 +18,7 @@ export function bindSmartSettings(changed) {
   const keys = Object.keys(defaults);
   const valid = n => Number.isInteger(n) && n >= 1 && n <= 20;
   const paint = () => {
+    if (!limit) return changed();
     for (const key of keys) if (key !== 'suggestionLimit') $(key).checked = prefs[key];
     limit.value = prefs.suggestionLimit;
     $('smartOptions').hidden = !prefs.smartMode;
@@ -61,6 +62,7 @@ export function bindSmartSettings(changed) {
   });
   for (const key of keys) {
     const control = $(key);
+    if (!control) continue;
     control.onchange = async () => {
       const value = control === limit ? limit.valueAsNumber : control.checked;
       const grant = grants[key];
@@ -89,7 +91,7 @@ export function bindSmartSettings(changed) {
       }
     };
   }
-  limit.onkeydown = event=>{
+  if (limit) limit.onkeydown = event=>{
     if (event.key === 'Enter' && !event.isComposing) {
       event.preventDefault();
       limit.blur();

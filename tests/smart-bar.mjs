@@ -1,7 +1,7 @@
 // Only the checked ZIP and its disposable, sync-disabled Edge profile are used.
 // Block network access and replace browser-level navigation before typing.
 import assert from 'node:assert/strict';
-import {desktop} from './desktop.mjs';
+import {desktop,openSettings,closeSettings} from './desktop.mjs';
 
 const {launch}=desktop('websearch');
 const ctx=await launch();
@@ -168,17 +168,21 @@ try {
   await noWebActions([first]);
   console.log('PASS temporary source filters, Tab, configurable navigation keys and explicit new-tab activation');
 
-  const toggle=async(id,on)=>{
-    await page.locator('#'+id).setChecked(on);
-    await page.waitForFunction(([id,on])=>{
+  const toggle=async(prefs,id,on)=>{
+    await prefs.locator('#'+id).setChecked(on);
+    await prefs.waitForFunction(([id,on])=>{
       const box=document.getElementById(id);
       return box.checked===on && !box.disabled;
     },[id,on]);
   };
   const setSources=async changes=>{
-    await page.click('#settings');
-    for(const [id,on] of Object.entries(changes)) await toggle(id,on);
-    await page.click('#preferences footer [data-close]');
+    const prefs=await openSettings(page,'smart');
+    for(const [id,on] of Object.entries(changes)) await toggle(prefs,id,on);
+    if ('addressSuggestions' in changes) {
+      assert.equal(await prefs.isEnabled('#inlineEnabled'),changes.addressSuggestions);
+      assert.ok(await prefs.isChecked('#inlineEnabled'));
+    }
+    await closeSettings(prefs);
   };
   await setSources({historySuggestions:false,webSuggestions:false});
   await reopen();
@@ -191,7 +195,6 @@ try {
   await input.fill('docs.test');
   await firstSelected('address');
   await setSources({bookmarkSuggestions:false,historySuggestions:true,addressSuggestions:false});
-  assert.ok(await page.isDisabled('#inlineEnabled') && await page.isChecked('#inlineEnabled'));
   await input.fill('');
   await input.pressSequentially('out');
   await firstSelected('history');
@@ -209,34 +212,33 @@ try {
   assert.ok(await panel.isHidden());
   await noWebActions();
   await setSources({historySuggestions:true,bookmarkSuggestions:true,addressSuggestions:true,webSuggestions:true});
-  assert.ok(await page.isEnabled('#inlineEnabled') && await page.isChecked('#inlineEnabled'));
   console.log('PASS source switches persist, control completions and filters independently, never hide full results');
 
   await typeOut();
-  await page.click('#smartSettingsLink');
-  await page.waitForSelector('#smartSettings:visible');
+  let prefs=await openSettings(page,'smart','#smartSettingsLink');
+  await prefs.waitForSelector('#smartSettings:visible');
   for(const [id,checked] of Object.entries({smartMode:true,inlineEnabled:true,preferTab:true,
     historySuggestions:true,bookmarkSuggestions:true,webSuggestions:true,addressSuggestions:true,
     tabSearch:false,remoteSuggestions:false})){
-    assert.equal(await page.isChecked('#'+id),checked,id);
+    assert.equal(await prefs.isChecked('#'+id),checked,id);
   }
-  assert.equal(await page.inputValue('#suggestionLimit'),'10');
-  await page.uncheck('#inlineEnabled');
-  await page.waitForSelector('#inlineEnabled:enabled:not(:checked)');
-  await page.fill('#suggestionLimit','2');
-  await page.press('#suggestionLimit','Tab');
-  await page.waitForSelector('#suggestionLimit:enabled');
-  await page.click('#preferences footer [data-close]');
+  assert.equal(await prefs.inputValue('#suggestionLimit'),'10');
+  await prefs.uncheck('#inlineEnabled');
+  await prefs.waitForSelector('#inlineEnabled:enabled:not(:checked)');
+  await prefs.fill('#suggestionLimit','2');
+  await prefs.press('#suggestionLimit','Tab');
+  await prefs.waitForSelector('#suggestionLimit:enabled');
+  await closeSettings(prefs);
   await reopen();
   await input.pressSequentially('out');
   await panel.waitFor();
   await byUrl(home).waitFor();
   assert.equal(await input.inputValue(),'out');
   assert.ok(await items.count()<=2);
-  await page.click('#smartSettingsLink');
-  await page.uncheck('#smartMode');
-  await page.waitForSelector('#smartMode:enabled:not(:checked)');
-  await page.click('#preferences footer [data-close]');
+  prefs=await openSettings(page,'smart','#smartSettingsLink');
+  await prefs.uncheck('#smartMode');
+  await prefs.waitForSelector('#smartMode:enabled:not(:checked)');
+  await closeSettings(prefs);
   await reopen();
   await input.pressSequentially('out');
   await page.waitForSelector('#results a.record[href="'+saved+'"] .matched');
@@ -257,7 +259,6 @@ try {
     await chrome.storage.local.set({smartMode:true,suggestionLimit:10,tabSearch:true,
       remoteSuggestions:true,webSuggestions:false,historySuggestions:false,bookmarkSuggestions:false});
   });
-  await page.waitForSelector('#remoteSuggestions:checked',{state:'attached'});
   await input.fill('mean');
   await firstSelected('tab');
   await items.and(page.locator('[data-kind=remote]')).waitFor();

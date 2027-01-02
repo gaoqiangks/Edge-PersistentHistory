@@ -2,7 +2,7 @@
 // Real Edge MV3, IndexedDB and FileSystemDirectoryHandle. The directory comes
 // from the fresh profile's origin-private file system, never from a user picker.
 import {strict as assert} from 'node:assert';
-import {desktop} from './desktop.mjs';
+import {desktop,openSettings,closeSettings} from './desktop.mjs';
 import {setTimeout as delay} from 'node:timers/promises';
 
 const {launch}=desktop('folder',process.argv.includes('--zip'));
@@ -75,33 +75,35 @@ try {
     await writer.write([make(2),{...make(3),profile:'Legacy',time:new Date(make(3).time).toISOString(),
       id:'a8f72c91-36bd-4df8-93bd-93f81540d621'}].map(row=>JSON.stringify(row)).join('\n'));
     await writer.close();
-    window.showDirectoryPicker=async options=>{
-      if (options.mode!=='readwrite') throw Error('Wrong grant type');
-      window.pickerCount=(window.pickerCount || 0)+1;
-      return root;
-    };
     return root.queryPermission({mode:'readwrite'});
   },{folder,target});
   assert.equal(permission,'granted');
   const before=await listing();
   assert.equal(before.length,1);
-  await page.click('#settings');
-  assert.equal(await page.innerText('#folder'),'选择归档目录');
-  assert.match(await page.innerText('#syncNote'),/同步工具（如 OneDrive）/);
-  await page.fill('#deviceName','office-pc');
-  assert.ok((await page.innerText('#profilePath')).includes('EdgeArchive/office-pc-'+empty.profile));
-  await page.click('#save');
-  await page.waitForSelector('#preferences',{state:'hidden'});
+  let prefs=await openSettings(page,'archive');
+  assert.equal(await prefs.innerText('#folder'),'选择归档目录');
+  assert.match(await prefs.innerText('#syncNote'),/同步工具（如 OneDrive）/);
+  await prefs.fill('#deviceName','office-pc');
+  assert.ok((await prefs.innerText('#profilePath')).includes('EdgeArchive/office-pc-'+empty.profile));
+  await closeSettings(prefs,true);
   assert.equal((await ready()).deviceName,'office-pc');
-  await page.click('#settings');
-  await page.click('#folder');
-  await page.waitForFunction(()=>window.pickerCount===1);
+  prefs=await openSettings(page,'archive');
+  await prefs.evaluate(async folder=>{
+    const root=await (await navigator.storage.getDirectory()).getDirectoryHandle(folder);
+    window.showDirectoryPicker=async options=>{
+      if (options.mode!=='readwrite') throw Error('Wrong grant type');
+      window.pickerCount=(window.pickerCount || 0)+1;
+      return root;
+    };
+  },folder);
+  await prefs.click('#folder');
+  await prefs.waitForFunction(()=>window.pickerCount===1);
   console.log('Clicked settings and folder picker with the OPFS sandbox handle.');
   const bound=await ready(folder);
   assert.equal(bound.count,3);
-  assert.equal(await page.innerText('#folder'),'更换归档目录');
-  assert.equal(await page.innerText('#disconnect'),'断开连接');
-  assert.doesNotMatch(await page.innerText('#syncNote'),/OneDrive/i);
+  assert.equal(await prefs.innerText('#folder'),'更换归档目录');
+  assert.equal(await prefs.innerText('#disconnect'),'断开连接');
+  assert.doesNotMatch(await prefs.innerText('#syncNote'),/OneDrive/i);
   console.log('PASS archive directory actions and connected status do not assume a sync provider.');
   assert.ok(bound.lastMirror>0);
   const after=await listing();
@@ -121,8 +123,8 @@ try {
   await ready(folder);
   assert.deepEqual(await listing(),after);
   console.log('PASS full Edge restart, same handles and files, no repeat write.');
-  await page.click('#settings');
-  await page.click('#backup');
+  prefs=await openSettings(page,'archive');
+  await prefs.click('#backup');
   await wait(async()=> (await cmd('status')).lastBackup>0,'backup completed');
   const files=await listing();
   assert.equal(files.filter(f=>f.name.endsWith('/COMPLETE.txt')).length,1);
@@ -187,17 +189,17 @@ try {
   assert.equal(expired.lastFolderIssue.permission,'prompt');
   assert.equal(expired.lastFolderIssue.stage,'检查目录权限');
   assert.equal(expired.lastFolderIssue.name,'NotAllowedError');
-  await page.waitForSelector('#allowFolder:visible');
-  assert.match(await page.textContent('#folderIssueText'),/NotAllowedError.*prompt/);
-  await page.keyboard.press('Escape');
+  await prefs.waitForSelector('#allowFolder:visible');
+  assert.match(await prefs.textContent('#folderIssueText'),/NotAllowedError.*prompt/);
+  await closeSettings(prefs);
   await page.click('#snoozeFolder');
   await page.waitForSelector('#warning',{state:'hidden'});
   await page.reload();
   await page.waitForSelector('#app:visible');
   assert.equal(await page.isVisible('#warning'),false);
   assert.match(await page.innerText('#stateName'),/待授权/);
-  await page.click('#settings');
-  await page.waitForSelector('#allowFolder:visible');
+  prefs=await openSettings(page,'archive');
+  await prefs.waitForSelector('#allowFolder:visible');
   const snoozed=await cmd('status');
   assert.equal(snoozed.waiting,true);
   assert.ok(snoozed.syncFault);
@@ -223,15 +225,16 @@ try {
     const s=await cmd('status');
     return !s.waiting && !s.syncFault && !s.mirroring && !s.warning;
   },'automatic recovery of a snoozed grant');
-  await page.waitForSelector('#allowFolder',{state:'hidden'});
+  await prefs.waitForSelector('#allowFolder',{state:'hidden'});
   assert.equal((await ready(folder)).count,4);
   const recovered=await listing();
   assert.equal(recovered.length,files.length+1);
   assert.deepEqual(recovered.filter(f=>!f.name.startsWith('backups/')).flatMap(f=>f.urls).sort(),
     [1,2,3,4].map(n=>target+n));
   console.log('PASS simulated folder permission loss, local write retained and mirrored once on restored access.');
-  await page.click('#disconnect');
+  await prefs.click('#disconnect');
   assert.equal((await ready()).count,4);
+  await closeSettings(prefs);
   assert.equal((await cmd('status')).lastFolderIssue,null);
   assert.equal(await page.evaluate(async()=>{
     const {getMeta}=await import('./archive-db.js');

@@ -1,7 +1,7 @@
 // Run with node tests/browser-store.mjs. Only the new temporary Edge profile
 // is instrumented. The unpacked files come directly from the verified store ZIP.
 import {strict as assert} from 'node:assert';
-import {desktop,openLibraryTab} from './desktop.mjs';
+import {desktop,openLibraryTab,openSettings,closeSettings,selectSection} from './desktop.mjs';
 import {join} from 'node:path';
 import {existsSync} from 'node:fs';
 import {setTimeout as pause} from 'node:timers/promises';
@@ -27,6 +27,12 @@ const base='http://127.0.0.1:'+server.address().port;
 const errors=[];
 // Compare visible row text with each visit's ISO value in the browser's own timezone.
 async function checkVisitTimes(page,custom=false){
+  // The settings tab applies date preferences via a storage event. Wait for
+  // it before measuring geometry on the independent library page.
+  await page.waitForFunction(inline=>{
+    const times=document.querySelectorAll('.entry time');
+    return times.length && Array.from(times).every(t=>t.classList.contains('inline-time')===inline);
+  },custom,{polling:60});
   const visits=await page.locator('.entry').evaluateAll((rows,custom)=>rows.map(row=>{
     const time=row.querySelector('time'), d=new Date(time.dateTime);
     const pad=n=>String(n).padStart(2,'0');
@@ -221,21 +227,24 @@ try{
     getComputedStyle(row.closest('.day-list')).borderTopColor
   ]);
   const lightEntry=await entryColors();
-  await page.click('#settings');
-  await page.click('#archiveTheme label:has(input[value=dark])');
+  let prefs=await openSettings(page,'appearance');
+  await prefs.click('#archiveTheme label:has(input[value=dark])');
   await page.waitForFunction(()=>document.documentElement.dataset.theme==='dark');
   const darkEntry=await entryColors();
   assert.ok(darkEntry.every((color,i)=>color!==lightEntry[i]),'History titles, URLs and list borders switch themes');
-  await page.selectOption('#dateFormat','DD/MM/YYYY');
-  await page.selectOption('#timeFormat','hh:mm A');
-  await page.check('#dateTimeInline');
-  assert.match(await page.innerText('#dateTimePreview'),/\d{2}\/\d{2}\/\d{4}\s+(上午|下午) \d{2}:\d{2}(?!:)/);
+  await prefs.selectOption('#dateFormat','DD/MM/YYYY');
+  await prefs.selectOption('#timeFormat','hh:mm A');
+  await prefs.check('#dateTimeInline');
+  assert.match(await prefs.innerText('#dateTimePreview'),/\d{2}\/\d{2}\/\d{4}\s+(上午|下午) \d{2}:\d{2}(?!:)/);
   await checkVisitTimes(page,true);
-  await page.click('[data-color="#9fddff"]');
-  await page.fill('#delayInput','140');
-  await page.click('#delayApply');
-  await page.click('#toggle');
+  await prefs.click('[data-color="#9fddff"]');
+  await selectSection(prefs,'search');
+  await prefs.fill('#delayInput','140');
+  await prefs.click('#delayApply');
+  await selectSection(prefs,'archive');
+  await prefs.click('#toggle');
   await until(async()=>!(await status()).enabled,'paused');
+  await closeSettings(prefs);
   const test=await ctx.newPage();
   await test.goto(base+'/paused');
   await pause(400);
@@ -253,8 +262,11 @@ try{
   await page.bringToFront();
   await page.reload();
   await page.waitForSelector('.entry');
-  assert.equal(await page.inputValue('#highlightColor'),'#9fddff');
-  assert.equal(await page.inputValue('#delayInput'),'140');
+  prefs=await openSettings(page,'appearance');
+  assert.equal(await prefs.inputValue('#highlightColor'),'#9fddff');
+  await selectSection(prefs,'search');
+  assert.equal(await prefs.inputValue('#delayInput'),'140');
+  await closeSettings(prefs);
   assert.equal(await page.locator('html').getAttribute('data-theme'),'dark');
   assert.deepEqual(await entryColors(),darkEntry);
   await checkVisitTimes(page,true);
@@ -263,9 +275,9 @@ try{
   await page.waitForSelector('.by-score .entry');
   const rankedTimes=await checkVisitTimes(page,true);
   await page.locator('.entry input').first().check();
-  await page.click('#settings');
-  await page.click('#dateTimeReset');
-  await page.click('#preferences footer [data-close]');
+  prefs=await openSettings(page,'appearance');
+  await prefs.click('#dateTimeReset');
+  await closeSettings(prefs);
   assert.equal(await page.inputValue('#search'),'/apa');
   assert.ok(await page.locator('.entry input').first().isChecked());
   assert.deepEqual(await checkVisitTimes(page),rankedTimes);

@@ -13,6 +13,7 @@ def data(obj):
     return (json.dumps(obj,ensure_ascii=False,indent=2)+'\n').encode()
 parts={}
 for file in ['history.css','background.js','queue.js','records.js','history.html','history.js',
+             'settings.html','settings.css','settings.js','settings-nav.js','ui.js',
              'theme.js','toolbar.js','appearance.js','appearance.css','offscreen.html','offscreen.js',
              'archive-db.js','browser-client.js','folder-sync.js','library.js','query.js','search-worker.js',
              'newtab-entry.js','web-search.js','address.js','omnibox.js','result-shortcuts.js','native-delete.js',
@@ -38,6 +39,7 @@ for size in (16,20,24,32,40,48,64,128):
             parts[name]=(src/name).read_bytes()
 assert manifest['version']==version and manifest['name']==cfg['name']
 assert manifest['chrome_url_overrides']=={'newtab':'newtab.html'}
+assert manifest['options_page']=='settings.html'
 assert manifest['omnibox']=={'keyword':'h'}
 assert 'chrome_settings_overrides' not in manifest
 assert manifest['optional_permissions']==list(cfg['optional_permissions'])==['tabs']
@@ -55,6 +57,13 @@ assert len(cfg['short'])<=132 and len(cfg['terms'])<=7 and max(map(len,cfg['term
 assert sum(len(w.split()) for w in cfg['terms'])<=21
 for file,b in parts.items():
     if file.endswith('.png'): continue
+    if file=='settings.html':
+        # The two About links are opened explicitly, never loaded by the UI.
+        for link in (b'https://gaoqiangks.github.io/edge-history-archive/privacy.html',
+                     b'https://github.com/gaoqiangks/Edge-PersistentHistory'):
+            anchor=b'<a href="'+link+b'" target="_blank" rel="noopener noreferrer">'
+            assert b.count(anchor)==1
+            b=b.replace(anchor,b'<a>')
     if file in ('manifest.json','smart-remote.js'):
         for url in (b'https://duckduckgo.com/*',b'https://duckduckgo.com/ac/'):
             assert b.count(url)==1

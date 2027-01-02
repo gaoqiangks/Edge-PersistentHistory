@@ -23,6 +23,9 @@ try {
     & node tests/smart-bar.mjs
     if ($LASTEXITCODE -ne 0) { throw 'Edge smart bar test failed.' }
 
+    & node tests/settings-page.mjs
+    if ($LASTEXITCODE -ne 0) { throw 'Edge standalone settings test failed.' }
+
     & node tests/merge-history.mjs
     if ($LASTEXITCODE -ne 0) { throw 'Edge history merge test failed.' }
 

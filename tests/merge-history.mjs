@@ -1,7 +1,7 @@
 // Verified shipping ZIP, disposable profile, synthetic visits and a local bookmark.
 import assert from 'node:assert/strict';
 import {setTimeout as delay} from 'node:timers/promises';
-import {desktop} from './desktop.mjs';
+import {desktop,openSettings,closeSettings} from './desktop.mjs';
 
 const {launch} = desktop('merge');
 const ctx = await launch();
@@ -68,24 +68,25 @@ try {
   await page.press('#search','Shift+Enter');
   const shown = n=>page.waitForFunction(n=>document.querySelectorAll('#results .entry').length===n,n);
   await shown(3);
-  await page.click('#settings');
+  const prefs=await openSettings(page,'data');
   const previewDialog = async()=>{
-    await page.click('#mergeHistory');
-    await page.waitForSelector('#mergeHistoryDialog[open] #confirmMergeHistory:enabled');
-    assert.match(await page.innerText('#mergeHistorySummary'),/\b3\b/);
+    await prefs.click('#mergeHistory');
+    await prefs.waitForSelector('#mergeHistoryDialog[open] #confirmMergeHistory:enabled');
+    assert.match(await prefs.innerText('#mergeHistorySummary'),/\b3\b/);
   };
   await previewDialog();
-  await page.click('#cancelMergeHistory');
+  await prefs.click('#cancelMergeHistory');
   assert.equal((await cmd('status')).count,before.count);
   assert.equal((await cmd('status')).deletionVersion,before.deletionVersion);
   await previewDialog();
-  await page.click('#confirmMergeHistory');
-  await page.waitForSelector('#mergeHistoryDialog',{state:'hidden'});
+  await prefs.click('#confirmMergeHistory');
+  await prefs.waitForSelector('#mergeHistoryDialog',{state:'hidden'});
   await shown(1);
-  await page.click('#mergeHistory');
-  await page.waitForFunction(()=>document.querySelector('#mergeHistorySummary').textContent.includes('无需合并'));
-  assert.ok(await page.isHidden('#confirmMergeHistory'));
-  await page.click('#cancelMergeHistory');
+  await prefs.click('#mergeHistory');
+  await prefs.waitForFunction(()=>document.querySelector('#mergeHistorySummary').textContent.includes('无需合并'));
+  assert.ok(await prefs.isHidden('#confirmMergeHistory'));
+  await prefs.click('#cancelMergeHistory');
+  await closeSettings(prefs);
   assert.equal(await page.inputValue('#search'),'合并样本');
   assert.equal(await page.textContent('#results .record-title'),newest.title);
   const after = await cmd('status');
@@ -114,10 +115,9 @@ try {
   // Use live Edge visits so this also exercises the capture queue and the settings form.
   const repeatUrl = origin+'repeat';
   const setIntervalSeconds = async seconds=>{
-    if (!await page.isVisible('#preferences')) await page.click('#settings');
-    await page.fill('#repeatSeconds',String(seconds));
-    await page.click('#save');
-    await page.waitForSelector('#preferences',{state:'hidden'});
+    const prefs=await openSettings(page,'data');
+    await prefs.fill('#repeatSeconds',String(seconds));
+    await closeSettings(prefs,true);
     assert.equal((await cmd('status')).repeatSeconds,seconds);
   };
   const visit = async()=>{

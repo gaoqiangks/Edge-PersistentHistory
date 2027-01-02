@@ -8,6 +8,7 @@ import {syncFolder} from './folder-sync.js';
 
 const page = chrome.runtime.getURL('history.html');
 const libraryPages = [page, chrome.runtime.getURL('newtab.html')];
+const settingsPage = chrome.runtime.getURL('settings.html');
 const ownOrigin = chrome.runtime.getURL('');
 const include = (url, settings) => allowUrl(url, settings.exclude) && !url.startsWith(ownOrigin);
 const defaults = {
@@ -402,11 +403,45 @@ async function command(input) {
   }
 }
 
+// Use only the extension's own pages, without requesting tabs access.
+async function focusPage({tabId,windowId}) {
+  await chrome.tabs.update(tabId,{active:true});
+  await chrome.windows.update(windowId,{focused:true});
+}
+const tabContexts = () => chrome.runtime.getContexts({contextTypes:['TAB']});
+const pageOf = context => context.documentUrl?.split('#')[0];
+async function openSettings(section, from) {
+  const settings = (await tabContexts()).find(c=>pageOf(c) === settingsPage);
+  if (settings) {
+    await chrome.runtime.sendMessage({op:'showSection', section, source:from.id, target:settings.tabId});
+    await focusPage(settings);
+  } else {
+    await chrome.tabs.create({url:settingsPage + '#' + encodeURIComponent(section),
+      active:true, openerTabId:from.id, windowId:from.windowId});
+  }
+  return {ok:true};
+}
+async function returnToLibrary(source) {
+  const tab = (await tabContexts()).find(c=>c.tabId === source && libraryPages.includes(pageOf(c)));
+  if (tab) await focusPage(tab);
+  return {ok:true};
+}
+let openingSettings = Promise.resolve();
 registerOmnibox();
 chrome.action.onClicked.addListener(() => chrome.tabs.create({url: page}));
 chrome.runtime.onMessage.addListener((data, sender, reply) => {
-  if (sender.id !== chrome.runtime.id || !libraryPages.includes(sender.url?.split('#',1)[0])) return false;
-  command(data).then(reply, e => reply({ok: false, error: e.message}));
+  const url = sender.url?.split('#',1)[0];
+  if (sender.id !== chrome.runtime.id || !(libraryPages.includes(url) || url === settingsPage)) return false;
+  let task;
+  if (data.op === 'openSettings' && libraryPages.includes(url) && sender.tab) {
+    task = openingSettings.then(()=>openSettings(data.section,sender.tab));
+    openingSettings = task.catch(()=>{});
+  } else if (data.op === 'returnToLibrary' && url === settingsPage) {
+    task = returnToLibrary(data.source);
+  } else if (data.op === 'applyDefault') {
+    return false; // Delivered only to the originating library tab.
+  } else task = command(data);
+  task.then(reply, e => reply({ok: false, error: e.message}));
   return true;
 });
 chrome.history.onVisited.addListener(item => capture(item).catch(report));
